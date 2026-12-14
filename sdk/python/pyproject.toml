@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lnv-token-sdk"
+version = "1.0.0"
+description = "Agent Token 观测平台 Python SDK：基于 Langfuse Ingestion 协议，零依赖，内置脱敏 / 采样 / 异步批量 / 失败重试 / 本地缓冲"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+openai = ["openai>=1.0"]
+anthropic = ["anthropic>=0.20"]
+
+[tool.setuptools]
+packages = ["lnv_token"]

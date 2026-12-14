@@ -1,0 +1,12 @@
+node_modules/
+data/
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+*.egg-info/
+.venv/
+dist/
+build/
+.env
+.claude/settings.local.json

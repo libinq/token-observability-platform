@@ -1,0 +1,1876 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Token 观测平台 · Obsidian Telemetry</title>
+<script>(function(){var t="dark";try{t=localStorage.getItem("tk-theme")||"dark"}catch(e){}var d=t==="dark"||(t==="auto"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.mode=d?"dark":"light";document.documentElement.dataset.theme=t})();</script>
+<style>
+/* ============================================================
+ * Obsidian Telemetry (Dark Default) & Titanium Frost (Light)
+ * ============================================================ */
+:root{
+  color-scheme:light;
+  --bg:#F1F5FB; --bg2:#E6EEF8;
+  --surface:rgba(255,255,255,.84); --surface2:rgba(248,251,255,.92); --elev:#FFFFFF;
+  --glass:rgba(255,255,255,.76); --bar-bg:rgba(241,245,251,.78); --side-bg:rgba(244,247,253,.84);
+  --fill:rgba(15,23,42,.06); --fill2:rgba(15,23,42,.035); --fill3:rgba(15,23,42,.11);
+  --sep:rgba(15,23,42,.09); --sep2:rgba(15,23,42,.05); --spec:rgba(255,255,255,.95);
+  --ink:#0F172A; --ink2:#475569; --ink3:#64748B;
+  --accent:#0284C7; --accent-h:#0369A1; --accent-2:#6366F1; --accent-tint:rgba(2,132,199,.10); --accent-glow:rgba(2,132,199,.22); --accent-ink:#0369A1;
+  --grid:rgba(15,23,42,.07); --axis:rgba(15,23,42,.22); --tip-bg:rgba(15,23,42,.94);
+  --code-bg:#0B1120; --code-bar:#111A2E; --code-ink:#E2E8F0;
+  --s1:#0284C7; --s2:#EA580C; --s3:#059669; --s4:#D97706; --s5:#DB2777; --s6:#0D9488; --s7:#7C3AED; --s8:#E11D48;
+  --green:#059669; --orange:#D97706; --red:#E11D48; --serious:#EA580C;
+  --ok-bg:rgba(5,150,105,.12); --ok-ink:#047857; --err-bg:rgba(225,29,72,.11); --err-ink:#BE123C;
+  --warn-bg:rgba(217,119,6,.12); --warn-ink:#B45309; --note-bg:rgba(217,119,6,.08); --note-ink:#92400E;
+  --row-hover:rgba(2,132,199,.05); --row-sel:rgba(2,132,199,.10); --row-new:rgba(5,150,105,.07); --row-err:rgba(225,29,72,.05);
+  --spot:rgba(2,132,199,.10);
+  --shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.05);
+  --shadow-lg:0 24px 64px rgba(15,23,42,.20);
+  --radius:18px; --radius-sm:12px;
+  --mask:rgba(15,23,42,.35);
+  --grid-dot:rgba(15,23,42,.075);
+  --aurora1:rgba(2,132,199,.12); --aurora2:rgba(99,102,241,.10);
+}
+:root[data-mode="dark"]{
+  color-scheme:dark;
+  --bg:#050810; --bg2:#090E1C;
+  --surface:rgba(13,19,34,.72); --surface2:rgba(19,28,49,.82); --elev:#152038;
+  --glass:rgba(11,17,32,.78); --bar-bg:rgba(5,8,16,.72); --side-bg:rgba(8,13,25,.82);
+  --fill:rgba(148,163,184,.12); --fill2:rgba(148,163,184,.065); --fill3:rgba(148,163,184,.20);
+  --sep:rgba(148,163,184,.14); --sep2:rgba(148,163,184,.08); --spec:rgba(255,255,255,.13);
+  --ink:#F1F5F9; --ink2:#94A3B8; --ink3:#64748B;
+  --accent:#38BDF8; --accent-h:#7DD3FC; --accent-2:#818CF8; --accent-tint:rgba(56,189,248,.14); --accent-glow:rgba(56,189,248,.32); --accent-ink:#7DD3FC;
+  --grid:rgba(148,163,184,.10); --axis:rgba(148,163,184,.26); --tip-bg:rgba(11,17,32,.95);
+  --code-bg:#060A14; --code-bar:#0D1526; --code-ink:#E2E8F0;
+  --s1:#38BDF8; --s2:#FB923C; --s3:#34D399; --s4:#FBBF24; --s5:#F472B6; --s6:#2DD4BF; --s7:#A78BFA; --s8:#FB7185;
+  --green:#10B981; --orange:#F59E0B; --red:#F43F5E; --serious:#FB923C;
+  --ok-bg:rgba(16,185,129,.16); --ok-ink:#34D399; --err-bg:rgba(244,63,94,.16); --err-ink:#FDA4AF;
+  --warn-bg:rgba(245,158,11,.16); --warn-ink:#FCD34D; --note-bg:rgba(245,158,11,.10); --note-ink:#FDE68A;
+  --row-hover:rgba(56,189,248,.07); --row-sel:rgba(56,189,248,.16); --row-new:rgba(16,185,129,.10); --row-err:rgba(244,63,94,.08);
+  --spot:rgba(56,189,248,.16);
+  --shadow:0 1px 0 0 rgba(255,255,255,.04) inset,0 12px 32px rgba(0,0,0,.45);
+  --shadow-lg:0 28px 80px rgba(0,0,0,.78);
+  --mask:rgba(2,6,14,.68);
+  --grid-dot:rgba(148,163,184,.12);
+  --aurora1:rgba(56,189,248,.14); --aurora2:rgba(129,140,248,.13);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;
+  color:var(--ink);background:var(--bg);font-size:14px;line-height:1.48;
+  -webkit-font-smoothing:antialiased;letter-spacing:-.003em;overflow:hidden;
+}
+}
+button{font:inherit;cursor:pointer;color:inherit}
+input,select{font:inherit;color:var(--ink)}
+a{color:var(--accent-ink);text-decoration:none}
+a:hover{text-decoration:underline}
+::selection{background:var(--accent-tint);color:var(--ink)}
+
+/* ---------- 自定义滚动条 ---------- */
+::-webkit-scrollbar{width:7px;height:7px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--fill3);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:var(--ink3)}
+
+/* ---------- 深空背景氛围层 ---------- */
+.ambient{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.ambient-grid{
+  position:absolute;inset:0;
+  background-image:radial-gradient(var(--grid-dot) 1px,transparent 1px);
+  background-size:28px 28px;
+  mask-image:radial-gradient(ellipse 85% 75% at 55% 25%,#000 30%,transparent 100%);
+  -webkit-mask-image:radial-gradient(ellipse 85% 75% at 55% 25%,#000 30%,transparent 100%);
+  opacity:.85;
+}
+.aurora{
+  position:absolute;border-radius:50%;filter:blur(90px);will-change:transform;
+  animation:auroraDrift 24s ease-in-out infinite alternate;
+}
+.aurora.a1{width:56vw;height:42vh;top:-14vh;left:14vw;background:radial-gradient(circle,var(--aurora1),transparent 70%)}
+.aurora.a2{width:48vw;height:46vh;bottom:-16vh;right:-6vw;background:radial-gradient(circle,var(--aurora2),transparent 70%);animation-delay:-11s}
+@keyframes auroraDrift{
+  0%{transform:translate3d(0,0,0) scale(1)}
+  50%{transform:translate3d(3%,4%,0) scale(1.06)}
+  100%{transform:translate3d(-3%,2%,0) scale(.97)}
+}
+
+/* ---------- 布局骨架 ---------- */
+.app{position:relative;z-index:1;display:grid;grid-template-columns:256px minmax(0,1fr);height:100vh}
+
+/* ---------- 侧边栏 ---------- */
+.side{
+  background:var(--side-bg);backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px);
+  border-right:1px solid var(--sep);display:flex;flex-direction:column;padding:16px 12px;overflow-y:auto;overflow-x:hidden;
+}
+.logo{display:flex;align-items:center;gap:11px;padding:6px 8px 18px;font-weight:650;font-size:15px;letter-spacing:-.015em}
+.logo-mark{
+  position:relative;width:36px;height:36px;border-radius:11px;flex:none;
+  background:linear-gradient(135deg,var(--accent),var(--accent-2));
+  display:grid;place-items:center;color:#fff;
+  box-shadow:0 0 0 1px rgba(255,255,255,.22) inset,0 6px 20px var(--accent-glow);
+}
+.logo-mark::after{
+  content:"";position:absolute;inset:-3px;border-radius:13px;
+  background:linear-gradient(135deg,var(--accent),var(--accent-2));
+  opacity:.28;filter:blur(8px);z-index:-1;animation:pulseSoft 3.2s ease-in-out infinite;
+}
+.logo-mark svg{width:19px;height:19px}
+.logo-pulse{stroke-dasharray:42;stroke-dashoffset:42;animation:logoTrace 3.6s ease-in-out infinite}
+@keyframes logoTrace{0%{stroke-dashoffset:42;opacity:.5}45%{stroke-dashoffset:0;opacity:1}80%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:-42;opacity:.5}}
+@keyframes pulseSoft{0%,100%{opacity:.22;transform:scale(.97)}50%{opacity:.42;transform:scale(1.04)}}
+.logo small{display:block;font-weight:500;color:var(--ink3);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;margin-top:1px;font-family:"SF Mono",ui-monospace,Menlo,monospace}
+
+.nav-sec{font-size:10.5px;font-weight:600;color:var(--ink3);padding:14px 12px 6px;letter-spacing:.08em;text-transform:uppercase}
+.nav a{
+  position:relative;display:flex;align-items:center;gap:10px;padding:8px 11px;border-radius:10px;
+  color:var(--ink2);cursor:pointer;margin-bottom:2px;font-size:13.5px;font-weight:500;
+  text-decoration:none;transition:background .2s,color .2s,transform .15s;
+}
+.nav a:hover{background:var(--fill);color:var(--ink);text-decoration:none}
+.nav a.on{
+  background:linear-gradient(90deg,var(--accent-tint),rgba(129,140,248,.10));
+  color:var(--ink);font-weight:600;
+  box-shadow:0 0 0 1px rgba(56,189,248,.22) inset;
+}
+.nav a.on::before{
+  content:"";position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:0 3px 3px 0;
+  background:linear-gradient(180deg,var(--accent),var(--accent-2));
+  box-shadow:0 0 10px var(--accent);
+}
+.nav a.on .ico{color:var(--accent);filter:drop-shadow(0 0 6px var(--accent-glow))}
+.nav a.locked{color:var(--ink3);opacity:.62;cursor:not-allowed}
+.nav a .ico{width:20px;height:20px;display:grid;place-items:center;color:var(--ink3);transition:color .2s}
+.nav a:hover .ico{color:var(--accent)}
+.nav a.locked .ico{color:var(--ink3)}
+.nav a .ico svg{width:17px;height:17px}
+.nav a .tag{margin-left:auto;font-size:10.5px;font-weight:600;border-radius:99px;padding:0 7px;line-height:18px;background:var(--fill);color:var(--ink2)}
+.nav a .tag.new{background:var(--green);color:#fff;box-shadow:0 0 12px rgba(16,185,129,.45);animation:pulseTag 2.2s ease-in-out infinite}
+@keyframes pulseTag{0%,100%{box-shadow:0 0 8px rgba(16,185,129,.35)}50%{box-shadow:0 0 16px rgba(16,185,129,.7)}}
+
+/* 活体遥测侧栏底部 */
+.side-foot{
+  margin-top:auto;font-size:12px;color:var(--ink2);padding:12px;border-radius:14px;
+  background:var(--surface2);border:1px solid var(--sep);margin:14px 2px 2px;
+  box-shadow:0 1px 0 var(--spec) inset;
+}
+.live-row{display:flex;align-items:center;justify-content:space-between;gap:6px;font-weight:500;color:var(--ink)}
+.live-val{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--accent-ink);font-variant-numeric:tabular-nums}
+.live-spark{margin:8px 0 6px;height:28px;border-radius:8px;background:var(--fill2);padding:3px 4px;border:1px solid var(--sep2)}
+.live-spark svg{display:block;width:100%;height:100%;overflow:visible}
+.side-foot .sub{display:flex;align-items:center;font-size:11.5px;color:var(--ink2);margin-top:4px}
+.side-foot .demo{margin-top:7px;padding-top:7px;border-top:1px solid var(--sep2);color:var(--ink3);font-size:10.5px;letter-spacing:.02em}
+.dot{position:relative;display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:8px;flex:none}
+.dot::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:1.5px solid var(--green);opacity:0;animation:radarPing 2.2s cubic-bezier(0,0,.2,1) infinite}
+@keyframes radarPing{0%{transform:scale(.7);opacity:.8}80%,100%{transform:scale(2.1);opacity:0}}
+
+/* ---------- 主区 & 顶栏 ---------- */
+.main{overflow:auto;display:flex;flex-direction:column;scroll-behavior:smooth}
+.top{
+  position:sticky;top:0;z-index:8;background:var(--bar-bg);
+  backdrop-filter:saturate(180%) blur(22px);-webkit-backdrop-filter:saturate(180%) blur(22px);
+  display:flex;align-items:center;gap:12px;padding:10px 32px;border-bottom:1px solid var(--sep2);
+  transition:border-color .2s,box-shadow .2s;min-height:56px;
+}
+.top.scrolled{border-bottom-color:var(--sep);box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.crumb{font-size:13px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;display:flex;align-items:center;gap:6px}
+.crumb b{color:var(--ink);font-weight:600;opacity:0;transform:translateY(2px);transition:opacity .2s,transform .2s}
+.top.scrolled .crumb b{opacity:1;transform:none}
+.top .sp{flex:1}
+.sys-pill{
+  display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:980px;
+  background:var(--fill);border:1px solid var(--sep);font-size:11.5px;color:var(--ink2);white-space:nowrap;
+}
+.sys-pill b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.role{
+  display:flex;align-items:center;gap:8px;background:var(--fill);border:1px solid var(--sep);
+  border-radius:980px;padding:3px 11px 3px 4px;transition:border-color .2s,box-shadow .2s;
+}
+.role:hover{border-color:var(--accent);box-shadow:0 0 12px var(--accent-tint)}
+.avatar{
+  width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:600;
+  box-shadow:0 0 0 2px var(--bg),0 0 12px var(--accent-glow);
+}
+.role select{
+  border:0;background:transparent;outline:none;font-weight:500;font-size:13px;cursor:pointer;
+  appearance:none;-webkit-appearance:none;padding-right:15px;
+  background-image:linear-gradient(45deg,transparent 50%,var(--ink2) 50%),linear-gradient(135deg,var(--ink2) 50%,transparent 50%);
+  background-position:calc(100% - 6px) 55%,calc(100% - 2px) 55%;background-size:4px 4px;background-repeat:no-repeat;
+}
+.role select option{background:var(--elev);color:var(--ink)}
+.theme-seg button{display:flex;align-items:center;gap:5px}
+.theme-seg svg{width:13.5px;height:13.5px}
+
+.hero{padding:24px 32px 6px;max-width:1460px;width:100%}
+.hero h1{
+  font-size:32px;line-height:1.15;font-weight:750;letter-spacing:-.024em;margin:0;
+  background:linear-gradient(135deg,var(--ink) 45%,var(--accent-ink));
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+}
+.hero p{margin:6px 0 0;font-size:14.5px;color:var(--ink2);letter-spacing:-.008em}
+.content{padding:16px 32px 64px;max-width:1460px;width:100%}
+
+/* ---------- 网格 & 聚光灯毛玻璃卡片 ---------- */
+.grid{display:grid;gap:16px}
+.grid>*{min-width:0}
+.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}.g5{grid-template-columns:repeat(5,1fr)}.g6{grid-template-columns:repeat(6,1fr)}
+
+.card{
+  position:relative;background:var(--surface);
+  backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);
+  border:1px solid var(--sep);border-radius:var(--radius);
+  box-shadow:var(--shadow);padding:20px 22px;
+  transition:border-color .25s,box-shadow .25s,transform .25s;
+}
+.card::before{
+  content:"";position:absolute;left:18px;right:18px;top:0;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,var(--spec),transparent);
+}
+.card::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
+  background:radial-gradient(360px circle at var(--mx,50%) var(--my,50%),var(--spot),transparent 70%);
+  transition:opacity .28s ease;
+}
+.card:hover::after{opacity:1}
+.card:hover{border-color:rgba(56,189,248,.24)}
+.tbl-wrap{overflow-x:auto;margin:0 -4px;padding:0 4px}
+
+.anim-in{animation:riseIn .42s cubic-bezier(.22,1,.36,1) both;animation-delay:var(--d,0ms)}
+@keyframes riseIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+.card h3{margin:0 0 3px;font-size:16.5px;font-weight:650;letter-spacing:-.015em;display:flex;align-items:center;gap:8px}
+.card .desc{color:var(--ink2);font-size:12.8px;margin-bottom:14px}
+.card-h{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.card-h .sp{flex:1}
+
+/* KPI 卡片 */
+.kpi{padding:17px 19px;overflow:hidden}
+.kpi .kpi-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.kpi .lab{color:var(--ink2);font-size:12.5px;font-weight:500}
+.kpi .kpi-ico{
+  width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+  background:var(--accent-tint);color:var(--accent);border:1px solid rgba(56,189,248,.2);
+}
+.kpi .kpi-ico svg{width:14px;height:14px}
+.kpi .val{font-size:27px;font-weight:750;margin:8px 0 3px;letter-spacing:-.025em;line-height:1.15;font-variant-numeric:tabular-nums}
+.kpi .val small{font-size:13.5px;font-weight:500;color:var(--ink2);margin-left:3px;letter-spacing:0}
+.kpi .foot{font-size:12px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.kpi .kpi-bar{position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,var(--accent),var(--accent-2),transparent);opacity:.55}
+
+.up{color:var(--ok-ink)}.down{color:var(--err-ink)}
+.muted{color:var(--ink2)}
+.mono{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+.sw{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;vertical-align:0;box-shadow:0 0 6px currentColor}
+
+/* ---------- 控件 ---------- */
+.btn{
+  position:relative;overflow:hidden;border:1px solid var(--sep);background:var(--fill);
+  border-radius:980px;padding:7px 16px;color:var(--ink);font-size:13.2px;font-weight:550;
+  transition:background .18s,border-color .18s,transform .12s,box-shadow .2s;
+}
+.btn:hover{background:var(--fill3);border-color:var(--accent)}
+.btn:active{transform:scale(.97)}
+.btn.pri{
+  border-color:transparent;color:#fff;
+  background:linear-gradient(135deg,var(--accent),var(--accent-2));
+  box-shadow:0 4px 16px var(--accent-glow),0 1px 0 rgba(255,255,255,.22) inset;
+}
+.btn.pri::after{
+  content:"";position:absolute;inset:0;transform:translateX(-110%);
+  background:linear-gradient(105deg,transparent 25%,rgba(255,255,255,.26) 50%,transparent 75%);
+  transition:transform .55s ease;
+}
+.btn.pri:hover::after{transform:translateX(110%)}
+.btn.pri:hover{filter:brightness(1.07);box-shadow:0 6px 22px var(--accent-glow)}
+.btn.pri:disabled,.btn:disabled{opacity:.4;cursor:not-allowed;transform:none;filter:none;box-shadow:none}
+.btn.pri:disabled::after{display:none}
+.btn.sm{padding:4px 12px;font-size:12.2px}
+
+.seg{display:inline-flex;background:var(--fill);border:1px solid var(--sep);border-radius:10px;padding:2.5px;gap:2px}
+.seg button{border:0;background:transparent;padding:4px 12px;border-radius:7.5px;color:var(--ink2);font-size:12.5px;font-weight:500;transition:all .2s;white-space:nowrap}
+.seg button:hover{color:var(--ink)}
+.seg button.on{background:var(--elev);color:var(--ink);font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.18),0 0 0 1px var(--sep)}
+
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--sep);background:var(--fill);border-radius:980px;padding:5px 14px;font-size:13px;color:var(--ink2);font-weight:500;transition:all .18s}
+.chip:hover{background:var(--fill3);color:var(--ink)}
+.chip.on{background:linear-gradient(135deg,var(--accent),var(--accent-2));border-color:transparent;color:#fff;box-shadow:0 2px 12px var(--accent-glow)}
+.chip.sm{padding:3px 10px;font-size:12px}
+
+.pill{display:inline-flex;align-items:center;gap:4px;border-radius:980px;padding:1.5px 9px;font-size:11.5px;font-weight:550;background:var(--fill);color:var(--ink2);border:1px solid var(--sep2);white-space:nowrap}
+.pill.ok{background:var(--ok-bg);color:var(--ok-ink);border-color:rgba(16,185,129,.22)}
+.pill.err{background:var(--err-bg);color:var(--err-ink);border-color:rgba(244,63,94,.24)}
+.pill.warn{background:var(--warn-bg);color:var(--warn-ink);border-color:rgba(245,158,11,.24)}
+.pill.blue{background:var(--accent-tint);color:var(--accent-ink);border-color:rgba(56,189,248,.24)}
+
+.toggle{position:relative;width:44px;height:26px;border-radius:13px;background:var(--fill3);border:1px solid var(--sep);flex:none;transition:all .25s;padding:0}
+.toggle::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.28);transition:left .25s cubic-bezier(.3,1.4,.6,1)}
+.toggle.on{background:var(--green);border-color:transparent;box-shadow:0 0 14px rgba(16,185,129,.4)}
+.toggle.on::after{left:20px}
+
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.toolbar select,.toolbar input,.form input,.form select{
+  border:1px solid var(--sep);border-radius:10px;padding:7px 12px;background:var(--fill2);outline:none;transition:border-color .18s,box-shadow .18s,background .18s;
+}
+.toolbar select:focus,.toolbar input:focus,.form input:focus,.form select:focus{
+  background:var(--surface2);border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-tint);
+}
+select option{background:var(--elev);color:var(--ink)}
+input[type=range]{accent-color:var(--accent);cursor:pointer}
+.pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:14px;font-size:13px;color:var(--ink2)}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--ink2);flex-wrap:wrap;align-items:center}
+
+/* ---------- 表格 ---------- */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--ink3);font-weight:600;font-size:11.5px;padding:9px 8px;border-bottom:1px solid var(--sep);white-space:nowrap;letter-spacing:.02em}
+td{padding:9.5px 8px;border-bottom:1px solid var(--sep2);white-space:nowrap;transition:background .15s}
+tbody tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--row-hover)}
+tr.new td{background:var(--row-new)}
+
+.rank-badge{
+  display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;font-size:11.5px;font-weight:700;
+  background:var(--fill);color:var(--ink2);font-variant-numeric:tabular-nums;
+}
+.rank-badge.r1{background:linear-gradient(135deg,#FBBF24,#F59E0B);color:#1E1B08;box-shadow:0 0 12px rgba(245,158,11,.4)}
+.rank-badge.r2{background:linear-gradient(135deg,#E2E8F0,#94A3B8);color:#0F172A}
+.rank-badge.r3{background:linear-gradient(135deg,#FDBA74,#C2410C);color:#fff}
+
+/* ---------- 条形 & 图表 ---------- */
+.bars .row{display:grid;grid-template-columns:112px 1fr 96px;align-items:center;gap:10px;padding:7px 6px;border-radius:8px;transition:background .15s}
+.bars .row:hover{background:var(--fill2)}
+.bars .row .lab{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bars .track,.track{height:9px;background:var(--fill);border-radius:99px;overflow:hidden}
+.bars .fill{height:100%;border-radius:99px;transform-origin:left center;animation:barGrow .65s cubic-bezier(.22,1,.36,1) both}
+@keyframes barGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.bars .v{text-align:right;font-size:12.5px;font-variant-numeric:tabular-nums}
+.bars .v small{color:var(--ink3);margin-left:5px}
+
+.chart{position:relative}
+.chart svg{display:block;width:100%;overflow:visible}
+.chart-line-draw{stroke-dasharray:2600;stroke-dashoffset:2600;animation:drawLine 1.1s cubic-bezier(.22,1,.36,1) forwards}
+@keyframes drawLine{to{stroke-dashoffset:0}}
+.spike-ring{transform-box:fill-box;transform-origin:center;animation:radarPing 2.2s cubic-bezier(0,0,.2,1) infinite}
+.tip{
+  position:absolute;pointer-events:none;background:var(--tip-bg);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid rgba(255,255,255,.14);color:#F8FAFC;border-radius:12px;padding:9px 12px;font-size:12px;line-height:1.6;
+  white-space:nowrap;transform:translate(-50%,-100%);margin-top:-14px;opacity:0;transition:opacity .12s;z-index:4;
+  box-shadow:0 12px 32px rgba(0,0,0,.38);
+}
+.tip b{font-weight:650}
+
+/* 交互式环形图 */
+.donut-wrap{container-type:inline-size;display:grid;grid-template-columns:136px minmax(0,1fr);gap:14px;align-items:center}
+.donut-svg{position:relative;width:136px;height:136px}
+.donut-svg svg{width:136px;height:136px;display:block}
+.donut-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none;padding:16px}
+.donut-center .dc-lab{font-size:10.5px;color:var(--ink2);max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.donut-center .dc-val{font-size:15.5px;font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:2px}
+.donut-center .dc-pct{font-size:10.5px;color:var(--accent-ink);font-family:"SF Mono",ui-monospace,Menlo,monospace}
+.donut-seg{transition:opacity .2s,stroke-width .2s,filter .2s;cursor:pointer}
+.donut-leg{display:flex;flex-direction:column;gap:4px;min-width:0}
+.donut-item{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:7px;
+  padding:4.5px 7px;border-radius:8px;font-size:12.2px;cursor:pointer;transition:background .15s,opacity .2s;
+}
+.donut-item:hover,.donut-item.act{background:var(--fill)}
+.donut-item .dl-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.donut-item .dl-val{font-variant-numeric:tabular-nums;color:var(--ink2);font-size:11.8px;white-space:nowrap}
+.donut-item .dl-val b{color:var(--ink);margin-right:4px}
+@container (max-width: 390px){.donut-item .dl-tok{display:none}.donut-item .dl-val b{margin-right:0}}
+
+/* ---------- SDK 向导 & 脉冲光流管线 ---------- */
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.step{
+  position:relative;display:flex;gap:12px;align-items:center;padding:14px 16px;
+  background:var(--surface);backdrop-filter:blur(16px);border:1px solid var(--sep);
+  border-radius:var(--radius-sm);box-shadow:var(--shadow);cursor:pointer;transition:all .22s;
+}
+.step:hover{transform:translateY(-2px);border-color:rgba(56,189,248,.3)}
+.step .n{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--fill);color:var(--ink2);font-weight:650;flex:none;font-size:13px;transition:all .25s}
+.step.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 8px 26px var(--accent-tint)}
+.step.on .n{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;box-shadow:0 0 14px var(--accent-glow)}
+.step.done .n{background:var(--green);color:#fff;box-shadow:0 0 12px rgba(16,185,129,.4)}
+.step b{display:block;font-size:13.5px;font-weight:600}
+.step span{font-size:11.8px;color:var(--ink2)}
+
+.form{display:grid;grid-template-columns:110px 1fr;gap:12px 14px;align-items:center;max-width:620px}
+.form label{color:var(--ink2);font-size:13px;text-align:right}
+.form input,.form select{width:100%}
+.form input:disabled{color:var(--ink3);opacity:.75}
+
+/* macOS 极客代码框 */
+.code-wrap{position:relative;border-radius:14px;overflow:hidden;border:1px solid rgba(148,163,184,.18);background:var(--code-bg);box-shadow:0 12px 30px rgba(0,0,0,.28)}
+.code-bar{display:flex;align-items:center;gap:7px;padding:9px 14px;background:var(--code-bar);border-bottom:1px solid rgba(148,163,184,.12)}
+.code-dots{display:flex;gap:6px}
+.code-dots i{width:10px;height:10px;border-radius:50%;display:block}
+.code-dots i:nth-child(1){background:#FF5F56}.code-dots i:nth-child(2){background:#FFBD2E}.code-dots i:nth-child(3){background:#27C93F}
+.code-title{margin-left:6px;font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:11.5px;color:#94A3B8}
+.code{background:transparent;color:var(--code-ink);padding:14px 16px;font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:12.6px;line-height:1.72;overflow:auto;white-space:pre;margin:0}
+.code .c{color:#64748B;font-style:italic}.code .s{color:#34D399}.code .k{color:#F472B6;font-weight:600}.code .d{color:#38BDF8}
+.copy{margin-left:auto;background:rgba(255,255,255,.08);color:#CBD5E1;border:1px solid rgba(255,255,255,.12);border-radius:7px;padding:2px 10px;font-size:11.5px;transition:all .15s}
+.copy:hover{background:rgba(56,189,248,.22);color:#fff;border-color:rgba(56,189,248,.45)}
+
+.term{
+  background:var(--code-bg);color:#86EFAC;border:1px solid rgba(148,163,184,.18);
+  border-radius:14px;padding:14px 16px;font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  font-size:12.2px;line-height:1.65;min-height:150px;max-height:280px;overflow:auto;white-space:pre-wrap;
+}
+.term .g{color:#64748B}.term .y{color:#FBBF24}.term .r{color:#FB7185}.term .b{color:#38BDF8}.term .w{color:#F8FAFC}
+.keybox{display:flex;align-items:center;gap:10px;background:var(--fill2);border:1px solid var(--sep);border-radius:12px;padding:12px 14px;margin-top:6px}
+.note{background:var(--note-bg);border:1px solid rgba(245,158,11,.22);border-radius:12px;padding:10px 14px;font-size:12.5px;color:var(--note-ink)}
+.note.blue{background:var(--accent-tint);border-color:rgba(56,189,248,.24);color:var(--accent-ink)}
+
+/* 5 层 SDK 架构 */
+.layers{position:relative;display:flex;flex-direction:column;gap:9px}
+.layer{border-radius:12px;padding:10px 12px;transition:all .28s;background:var(--fill2);border:1px solid var(--sep2)}
+.layer .t{font-weight:600;font-size:13px;display:flex;gap:8px;align-items:center}
+.layer .t i{font-style:normal;width:20px;height:20px;border-radius:50%;background:var(--fill);font-size:11px;display:grid;place-items:center;color:var(--ink2);transition:all .25s}
+.layer .items{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.layer .items span{font-size:11.5px;background:var(--surface2);border:1px solid var(--sep2);border-radius:6px;padding:2px 8px;color:var(--ink2);transition:all .25s}
+.layer.act{background:var(--accent-tint);border-color:var(--accent);box-shadow:0 0 20px var(--accent-tint)}
+.layer.act .t i{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;box-shadow:0 0 10px var(--accent-glow)}
+.layer .items span.act{background:linear-gradient(135deg,var(--accent),var(--accent-2));border-color:transparent;color:#fff;box-shadow:0 0 10px var(--accent-glow)}
+
+/* STEP 4 光流数据管线 */
+.flow{display:flex;align-items:center;overflow-x:auto;padding:10px 2px 14px;gap:0}
+.fnode{
+  position:relative;flex:1 1 0;min-width:74px;border-radius:13px;padding:10px 5px;text-align:center;
+  background:var(--surface2);border:1px solid var(--sep);transition:all .3s cubic-bezier(.22,1,.36,1);
+}
+.fnode .fi{
+  width:30px;height:30px;margin:0 auto 5px;border-radius:9px;display:grid;place-items:center;
+  background:var(--fill);color:var(--ink2);transition:all .3s;
+}
+.fnode .fi svg{width:16px;height:16px}
+.fnode b{display:block;font-size:11.8px;font-weight:650;white-space:nowrap}
+.fnode span{display:block;font-size:10.2px;color:var(--ink3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fnode.act{
+  background:var(--accent-tint);border-color:var(--accent);transform:translateY(-3px);
+  box-shadow:0 0 0 1px var(--accent),0 10px 24px var(--accent-tint);
+}
+.fnode.act .fi{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;box-shadow:0 0 14px var(--accent-glow)}
+.fnode.ok{background:var(--ok-bg);border-color:rgba(16,185,129,.38)}
+.fnode.ok .fi{background:var(--green);color:#fff}
+.fnode.warn{background:var(--warn-bg);border-color:var(--orange);box-shadow:0 0 18px rgba(245,158,11,.25);animation:warnPulse .8s ease-in-out infinite alternate}
+.fnode.warn .fi{background:var(--orange);color:#fff}
+.fnode.bad{background:var(--err-bg);border-color:var(--red);box-shadow:0 0 22px rgba(244,63,94,.35);animation:badShake .45s ease-in-out}
+.fnode.bad .fi{background:var(--red);color:#fff}
+@keyframes warnPulse{from{transform:translateY(0)}to{transform:translateY(-2px)}}
+@keyframes badShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+
+.fconduit{position:relative;flex:none;width:16px;height:22px;display:flex;align-items:center;justify-content:center}
+.fline{position:relative;width:100%;height:2px;background:var(--sep);border-radius:2px;overflow:hidden;transition:background .25s}
+.fconduit.ok .fline{background:rgba(16,185,129,.45)}
+.fconduit.act .fline{background:rgba(56,189,248,.45);box-shadow:0 0 8px var(--accent-glow)}
+.fconduit.act .fline::after{
+  content:"";position:absolute;top:-1px;left:0;width:14px;height:4px;border-radius:4px;
+  background:linear-gradient(90deg,transparent,var(--accent-h),#fff);
+  animation:packetFly .7s linear infinite;
+}
+.fconduit.bad .fline{background:rgba(244,63,94,.55)}
+@keyframes packetFly{0%{transform:translateX(-14px)}100%{transform:translateX(32px)}}
+
+.payload{
+  background:var(--code-bg);color:var(--code-ink);border:1px solid rgba(148,163,184,.18);
+  border-radius:14px;padding:12px 14px;font-family:"SF Mono",ui-monospace,Menlo,monospace;
+  font-size:12px;line-height:1.6;white-space:pre;overflow:auto;min-height:300px;max-height:380px;
+}
+.payload .add{color:#6EE7B7;background:rgba(16,185,129,.12);display:inline-block;width:100%}
+.payload .chg{color:#FDE047;background:rgba(245,158,11,.13);display:inline-block;width:100%}
+
+.checklist{list-style:none;margin:0;padding:0}
+.checklist li{padding:5px 0;display:flex;gap:8px;align-items:center;font-size:13px}
+.checklist .ck{width:18px;height:18px;border-radius:50%;background:var(--fill);display:grid;place-items:center;font-size:10px;color:#fff;flex:none}
+.checklist .ck.y{background:var(--green);box-shadow:0 0 8px rgba(16,185,129,.45)}
+.success{background:var(--ok-bg);border:1px solid rgba(16,185,129,.28);border-radius:14px;padding:14px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.feat{display:flex;gap:12px;padding:8px;border-radius:12px;transition:background .2s}
+.feat:hover{background:var(--fill2)}
+.feat .fi{width:36px;height:36px;flex:none;border-radius:10px;background:var(--accent-tint);border:1px solid rgba(56,189,248,.22);display:grid;place-items:center;font-size:16px}
+.feat b{font-size:13.5px;font-weight:600}.feat p{margin:2px 0 0;font-size:12.3px;color:var(--ink2)}
+
+/* ---------- 玻璃抽屉 ---------- */
+.mask{position:fixed;inset:0;background:var(--mask);backdrop-filter:blur(4px);z-index:20;opacity:0;pointer-events:none;transition:opacity .3s}
+.mask.show{opacity:1;pointer-events:auto}
+.drawer{
+  position:fixed;top:10px;right:10px;bottom:10px;width:min(1260px,calc(96vw - 20px));
+  background:var(--bg2);border:1px solid var(--sep);z-index:21;
+  transform:translateX(calc(100% + 24px));transition:transform .4s cubic-bezier(.22,1,.36,1);
+  overflow:auto;box-shadow:var(--shadow-lg),0 0 0 1px var(--spec) inset;border-radius:20px;
+}
+.drawer.show{transform:none}
+.drawer .dh{
+  position:sticky;top:0;background:var(--bar-bg);backdrop-filter:saturate(180%) blur(22px);-webkit-backdrop-filter:saturate(180%) blur(22px);
+  padding:16px 24px;border-bottom:1px solid var(--sep);display:flex;gap:12px;align-items:center;z-index:3;
+}
+.drawer .db{padding:20px 24px}
+
+.wf .wtrack,.sl .wtrack{position:relative;height:10px;background:var(--fill);border-radius:99px;overflow:hidden}
+.wf .wbar,.sl .wbar{position:absolute;top:0;height:100%;border-radius:99px;min-width:3px}
+.kv{display:grid;grid-template-columns:132px 1fr;gap:8px 12px;font-size:12.5px}
+.kv div:nth-child(odd){color:var(--ink2)}
+.lockpage{text-align:center;padding:80px 20px;color:var(--ink2)}
+
+/* 平台管理 4 段架构 */
+.arch{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.arch .ab{
+  position:relative;border-radius:14px;padding:15px;background:var(--fill2);border:1px solid var(--sep);
+  transition:border-color .2s,transform .2s;
+}
+.arch .ab:hover{border-color:var(--accent);transform:translateY(-2px)}
+.arch .ab b{font-size:13.2px;font-weight:650;color:var(--accent-ink)}
+.arch .ab ul{margin:8px 0 0;padding-left:16px;font-size:12px;color:var(--ink2);line-height:1.65}
+.arch .ab:not(:last-child)::after{
+  content:"→";position:absolute;right:-11px;top:50%;transform:translateY(-50%);
+  width:16px;height:16px;border-radius:50%;background:var(--elev);border:1px solid var(--sep);
+  display:grid;place-items:center;font-size:10px;color:var(--accent);z-index:1;
+}
+
+.spike{display:flex;gap:12px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--sep2)}
+.spike:last-child{border-bottom:0}
+.spike .si{width:30px;height:30px;border-radius:9px;background:var(--warn-bg);border:1px solid rgba(245,158,11,.25);color:var(--warn-ink);display:grid;place-items:center;font-weight:700;flex:none}
+.toast{
+  position:fixed;bottom:28px;left:50%;transform:translate(-50%,12px);background:var(--tip-bg);
+  backdrop-filter:blur(20px);border:1px solid rgba(56,189,248,.28);color:#F8FAFC;
+  padding:10px 20px;border-radius:980px;font-size:13px;z-index:40;opacity:0;
+  transition:opacity .25s,transform .25s;pointer-events:none;box-shadow:0 12px 32px rgba(0,0,0,.35);
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- 链路详情 & 动态光流拓扑 ---------- */
+.kb{display:inline-block;font-size:10.5px;line-height:17px;padding:0 6px;border-radius:5px;color:#fff;background:var(--kc);margin-right:6px;font-family:"SF Mono",ui-monospace,Menlo,monospace;flex:none;font-weight:600}
+.tn-head,.tn{display:grid;grid-template-columns:minmax(150px,1.1fr) 1.3fr 1.6fr 50px;gap:14px;align-items:center}
+.tn-head{font-size:11.5px;color:var(--ink3);padding:6px 10px;border-bottom:1px solid var(--sep);font-weight:600}
+.tn{padding:9px 10px;border-bottom:1px solid var(--sep2);cursor:pointer;border-radius:10px;transition:background .15s}
+.tn:hover{background:var(--row-hover)}.tn.err{background:var(--row-err)}
+.tn-name{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tn-bar{display:flex;align-items:center;gap:8px}.tn-bar .track{flex:1}.tn-bar .fill{height:100%;border-radius:99px}
+.tn-bar span{font-size:12.5px;white-space:nowrap;min-width:96px;font-variant-numeric:tabular-nums}.tn-bar small{color:var(--ink3);margin-left:2px}
+
+.sl-head,.sl{display:grid;grid-template-columns:minmax(220px,1.4fr) 1fr 70px 62px;gap:10px;align-items:center}
+.sl-head{font-size:11.5px;color:var(--ink3);padding:6px 8px;border-bottom:1px solid var(--sep);font-weight:600}
+.sl{padding:5px 8px;border-radius:8px;cursor:pointer;font-size:12.5px;transition:background .15s}
+.sl:hover{background:var(--row-hover)}.sl.sel{background:var(--row-sel);box-shadow:0 0 0 1px rgba(56,189,248,.28) inset}.sl.dim{opacity:.3}
+.sl-name{display:flex;align-items:center;gap:2px;overflow:hidden;white-space:nowrap}.sl-name>span:nth-child(2){overflow:hidden;text-overflow:ellipsis}
+
+.flame{position:relative;width:100%}
+.fb{
+  position:absolute;height:24px;background:var(--kc);border-radius:6px;color:#fff;font-size:11px;padding:0 7px;
+  display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;cursor:pointer;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 2px 6px rgba(0,0,0,.22);transition:filter .15s,transform .15s;
+}
+.fb span{overflow:hidden;text-overflow:ellipsis}.fb em{font-style:normal;opacity:.88;margin-left:auto}
+.fb:hover{filter:brightness(1.14);z-index:2}.fb.sel{outline:2px solid #fff;outline-offset:1px;z-index:2;box-shadow:0 0 14px var(--accent-glow)}.fb.err{background:var(--red)}
+
+.topo-wrap{overflow:auto;padding:4px 2px}
+.topo{position:relative;min-width:100%}
+.topo path.e0{stroke:var(--axis)}
+.topo path.e1{stroke:var(--s2);opacity:.38}
+.topo path.e-flow{stroke:var(--accent);stroke-dasharray:6 10;animation:edgeFlow 1.4s linear infinite;opacity:.92}
+@keyframes edgeFlow{to{stroke-dashoffset:-32}}
+.tp{
+  position:absolute;background:var(--surface2);backdrop-filter:blur(12px);border-radius:12px;padding:8px 10px;
+  cursor:pointer;border:1px solid var(--sep);border-left:4px solid var(--kc);
+  box-shadow:0 4px 16px rgba(0,0,0,.18);transition:all .18s;
+}
+.tp:hover{border-color:var(--accent);transform:translateY(-1px)}
+.tp.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 8px 24px var(--accent-tint)}
+.tp.err{background:var(--row-err);border-color:var(--red)}
+.tp-n{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tp-m{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink2);margin-top:4px;font-variant-numeric:tabular-nums}
+
+.tabs{display:inline-flex;background:var(--fill);border:1px solid var(--sep);border-radius:10px;padding:2.5px;overflow-x:auto;max-width:100%;gap:2px}
+.tabs button{border:0;background:transparent;padding:4px 10px;color:var(--ink2);border-radius:7.5px;white-space:nowrap;font-size:12.2px;font-weight:500;transition:all .18s}
+.tabs button.on{background:var(--elev);color:var(--ink);font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.io{background:var(--fill2);border:1px solid var(--sep2);border-radius:10px;padding:10px 12px;white-space:pre-wrap;margin-top:4px}
+.logs{background:var(--code-bg);border:1px solid rgba(148,163,184,.18);border-radius:12px;padding:8px;max-height:420px;overflow:auto}
+.lg{display:grid;grid-template-columns:86px 46px 1fr;gap:6px;font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:11.5px;color:#CBD5E1;padding:4px 6px;border-radius:6px;cursor:pointer;transition:background .12s}
+.lg:hover{background:rgba(255,255,255,.04)}
+.lg b{font-weight:600;color:#38BDF8}.lg.WARN b{color:#FBBF24}.lg.ERROR b{color:#FB7185}.lg.ERROR{color:#FECDD3}
+.lg.hl{background:rgba(56,189,248,.18);box-shadow:inset 2px 0 0 var(--accent)}.lg span:last-child{word-break:break-all}
+.ib{display:flex;align-items:center;gap:8px}.ibt{flex:1;min-width:60px;height:8px;background:var(--fill);border-radius:99px;overflow:hidden}.ibt>div{height:100%;border-radius:99px}
+.ib span{font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.alert-card{display:flex;gap:12px;align-items:center;margin-top:14px;background:var(--warn-bg);border:1px solid rgba(245,158,11,.28);border-radius:14px;padding:12px 16px}
+
+@media (max-width:980px){
+  .app{grid-template-columns:68px minmax(0,1fr)}
+  .logo>div:last-child,.nav-sec,.side-foot,.nav a .tag,.nav a .lbl,.sys-pill{display:none}
+  .nav a{justify-content:center;padding:10px 0}.logo{justify-content:center;padding:6px 0 18px}
+  .top,.hero{padding-left:16px;padding-right:16px}.content{padding:16px}.hero h1{font-size:26px}
+  .steps{grid-template-columns:1fr 1fr}.g2s{grid-template-columns:1fr!important}
+  .theme-seg .lbl{display:none}
+}
+@media (max-width:1100px){
+  .g6{grid-template-columns:repeat(3,1fr)}.trace-grid{grid-template-columns:1fr!important}#spanCard{position:static!important}
+  .g4,.g5{grid-template-columns:repeat(2,1fr)}.g3,.g2,.arch{grid-template-columns:1fr}
+  .arch .ab:not(:last-child)::after{display:none}
+  .sdk-grid{grid-template-columns:1fr!important}
+  .donut-wrap{grid-template-columns:1fr;justify-items:center}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+<div class="ambient" aria-hidden="true">
+  <div class="ambient-grid"></div>
+  <div class="aurora a1"></div>
+  <div class="aurora a2"></div>
+</div>
+<div class="app">
+  <aside class="side">
+    <div class="logo">
+      <div class="logo-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path class="logo-pulse" d="M3 12h3.5l2.5-7 4 14 2.8-7H21"/>
+        </svg>
+      </div>
+      <div>Token 观测平台<small>Agent Telemetry · v3</small></div>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-foot">
+      <div class="live-row">
+        <span><span class="dot"></span>Collector 在线</span>
+        <span class="live-val" id="liveEvRate">— trace/h</span>
+      </div>
+      <div class="live-spark" id="liveSpark"></div>
+      <div class="sub"><span class="dot"></span>Langfuse 兼容采集 · SQLite</div>
+      <div class="demo">B/S · 实时遥测数据（含演示种子）</div>
+    </div>
+  </aside>
+  <main class="main" id="main">
+    <div class="top" id="topbar">
+      <div class="crumb"><span>Token 观测平台</span><b id="crumbTitle"></b></div>
+      <div class="sp"></div>
+      <div class="sys-pill" id="sysPill"></div>
+      <div class="seg theme-seg" id="themeSeg" title="外观主题">
+        <button data-theme="light"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span class="lbl">浅色</span></button>
+        <button data-theme="dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span class="lbl">深色</span></button>
+        <button data-theme="auto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span class="lbl">自动</span></button>
+      </div>
+      <div class="role" title="身份来自 AIOS-IAM · ADFS 登录，决定可见范围">
+        <div class="avatar" id="avatar"></div>
+        <select id="roleSel">
+          <option value="owner">陈思远 · Agent Owner</option>
+          <option value="admin">周敏 · 平台管理者</option>
+        </select>
+      </div>
+    </div>
+    <header class="hero"><h1 id="pageTitle"></h1><p id="pageSub"></p></header>
+    <div class="content" id="content"></div>
+  </main>
+</div>
+<div class="mask" id="mask"></div>
+<aside class="drawer" id="drawer"></aside>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+ * 数据层（B/S 架构）：所有数据来自后端 API
+ *   GET  /api/bootstrap      视图数据（Agent、日汇总、Trace 明细、远程配置）
+ *   GET  /api/events         SSE 实时推送（新 Trace 到达）
+ *   POST /api/agents         注册 Agent 并签发 Key
+ *   POST /api/demo/run       示例调用（经由真实采集管线）
+ *   PUT  /api/config|alerts  SDK 远程配置 / 告警规则
+ * ============================================================ */
+function rng(seed){let s=seed>>>0;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}
+const pickW=(r,obj)=>{const ks=Object.keys(obj);let x=r(),acc=0;for(const k of ks){acc+=obj[k];if(x<=acc)return k}return ks[ks.length-1]};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hex=(r,n)=>{let s='';for(let i=0;i<n;i++)s+='0123456789abcdef'[Math.floor(r()*16)];return s};
+const dlab=d=>`${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
+
+let NOW=new Date(),DAYS=30,DATES=[],MODELS={},AGENTS=[],AG={},DAILY={},TRACES=[],HEALTH={},SERVER_VERSION='';
+const ME={owner:'陈思远',admin:'周敏'};
+const ENGINE=m=>m==='lnv-qwen-72b'?'vLLM（私有部署）':m==='deepseek-v3'||m==='glm-4'?'SGLang（私有部署）':'外部 API';
+const OUTS={'任务规划':'计划：1) 检索知识库 2) 查询工单 3) 组织回答','生成回答':'您好，该报修单当前处于「工程师已接单」状态…','安全与事实校验':'校验通过：无敏感信息，引用与检索结果一致',
+  '逐文件分析':'OrderService.java: 重试未设置上限，存在雪崩风险…','规则解读':'Sonar 规则 S2142：InterruptedException 未正确处理','汇总评审意见':'共 3 条建议：1) 增加最大重试次数…',
+  '解析采购需求':'{品类: SSD, 规格: 2TB NVMe, 数量: 500}','多维比价':'B 供应商综合最优：价格低 6%，交期 7 天','输出采购建议':'建议向 B 供应商下单，备选 A',
+  '头脑风暴':'方向：轻薄长续航 / 创作者 / 学生党','生成文案':'续航拉满的「轻」生产力，一整天不找插座…','广告法审查':'检出 1 处绝对化用语「最强」，已替换',
+  '结构化抽取':'违约责任：逾期每日按 0.05% 支付违约金…','风险研判':'风险等级：中。违约金上限缺失…','风险摘要':'主要风险 3 项：…','生成纪要':'会议纪要：1) 项目里程碑调整…','提取待办事项':'待办：张三 12/15 前提交方案…','意图分类':'intent=物流查询 confidence=0.93','生成客服答复':'您好，您的订单已出库，预计明天送达…','情绪识别':'情绪：焦虑（0.71），建议安抚话术'};
+
+const API={
+  async req(method,path,body){
+    const r=await fetch(path,{method,headers:{'Content-Type':'application/json','X-Role':(typeof S!=='undefined'?S.role:'owner')},body:body?JSON.stringify(body):undefined});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(j.message||('HTTP '+r.status));
+    return j;
+  },
+  get:p=>API.req('GET',p),post:(p,b)=>API.req('POST',p,b||{}),put:(p,b)=>API.req('PUT',p,b||{})
+};
+const MODEL_FALLBACK=k=>({name:String(k),c:'var(--axis)'});
+async function loadData(){
+  const d=await API.get('/api/bootstrap');
+  SERVER_VERSION=d.version;NOW=new Date(d.now);
+  DATES=d.dates.map(s=>{const [y,m,dd]=s.split('-').map(Number);return new Date(y,m-1,dd)});DAYS=DATES.length;
+  MODELS=new Proxy(d.models,{get:(o,k)=>typeof k==='string'&&!(k in o)&&k!=='toJSON'?MODEL_FALLBACK(k):o[k]});
+  AGENTS=d.agents;AG=Object.fromEntries(AGENTS.map(a=>[a.id,a]));
+  DAILY=d.daily;HEALTH=d.health||{};
+  TRACES=d.traces.map(t=>({...t,ts:new Date(t.ts)}));TRACES.sort((x,y)=>y.ts-x.ts);
+  S.cfg=d.cfg;S.cfg.promptOn=S.cfg.promptOn||{};S.alerts=d.alerts;
+}
+/* 实时：新 Trace 到达时刷新数据（SDK 接入向导运行中不打断动画） */
+let liveTimer=null,liveSrc=null;
+function startLive(){
+  if(!window.EventSource)return;
+  liveSrc=new EventSource('/api/events');
+  liveSrc.addEventListener('traces',e=>{
+    let n=0;try{n=JSON.parse(e.data).items.length}catch(_){}
+    clearTimeout(liveTimer);liveTimer=setTimeout(async()=>{
+      if(S.running)return;
+      const drawerOpen=document.getElementById('drawer').classList.contains('show');
+      await loadData().catch(()=>{});
+      updateSysPill();renderNav();
+      if(!drawerOpen&&S.page!=='sdk')render();
+      toast(`实时：收到 ${n} 条新 Trace`);
+    },600);
+  });
+}
+
+/* ============================================================
+ * 状态
+ * ============================================================ */
+const S={role:'owner',page:'sdk',range:30,ownerAgent:'all',step:1,reg:null,lang:'py',installed:false,running:false,ran:null,
+  failSim:false,detail:{agent:'all',model:'all',status:'all',q:'',page:0,sort:'time'},ses:{agent:'all',q:'',minTok:0,sort:'time',page:0},
+  alerts:{spike:true,single:true,p99:true,err:false},
+  cfg:{sampleRate:10,promptOn:{vetra:false,codereview:true,procure:false,marketing:false,contract:false,cs:false},
+       redact:{phone:true,email:true,idcard:true,apikey:true}}};
+
+const visibleAgents=()=>S.role==='admin'?AGENTS:AGENTS.filter(a=>a.owner===ME.owner);
+
+/* ============================================================
+ * 工具函数 & 视觉微组件
+ * ============================================================ */
+function fmtTok(n){if(n>=1e8)return(n/1e8).toFixed(2)+' 亿';if(n>=1e4)return(n/1e4).toFixed(1)+' 万';return Math.round(n).toLocaleString()}
+function fmtNum(n){return Math.round(n).toLocaleString()}
+function fmtMs(ms){return ms>=1000?(ms/1000).toFixed(2)+' s':ms+' ms'}
+function fmtTime(d){return `${dlab(d)} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`}
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),1800)}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function agg(ids,range){
+  const start=DAYS-range;const o={tok:0,in:0,out:0,calls:0,daily:[],byModel:{},byScen:{},byCaller:{},byAgent:{},byOrg:{}};
+  for(let i=start;i<DAYS;i++){
+    const d={tok:0,in:0,out:0,calls:0};
+    ids.forEach(id=>{const x=DAILY[id][i];const a=AG[id];
+      d.tok+=x.tok;d.in+=x.in;d.out+=x.out;d.calls+=x.calls;
+      for(const k in x.byModel)o.byModel[k]=(o.byModel[k]||0)+x.byModel[k];
+      for(const k in x.byScen)o.byScen[k]=(o.byScen[k]||0)+x.byScen[k];
+      for(const k in x.byCaller)o.byCaller[k]=(o.byCaller[k]||0)+x.byCaller[k];
+      o.byAgent[id]=(o.byAgent[id]||0)+x.tok;o.byOrg[a.org]=(o.byOrg[a.org]||0)+x.tok;});
+    o.daily.push(d);o.tok+=d.tok;o.in+=d.in;o.out+=d.out;o.calls+=d.calls;
+  }
+  return o;
+}
+function spikesOf(vals){const s=[];for(let i=5;i<vals.length;i++){const p=vals.slice(Math.max(0,i-7),i);const m=p.reduce((a,b)=>a+b,0)/p.length;if(m>0&&vals[i]>1.6*m)s.push({i,ratio:vals[i]/m})}return s}
+function niceMax(v){if(v<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(v)));const n=v/p;const m=n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10;return m*p}
+function hl(code){
+  const e=code.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return e.replace(/(#[^\n]*|\/\/[^\n]*)|("[^"\n]*"|'[^'\n]*'|`[^`\n]*`)|(@[\w.]+)|\b(import|from|def|return|with|as|const|async|await|export|function|new|if|try|except)\b/g,
+    (m,c,s,d,k)=>c?`<span class="c">${c}</span>`:s?`<span class="s">${s}</span>`:d?`<span class="d">${d}</span>`:`<span class="k">${k}</span>`);
+}
+function codeBlock(code,id,title='snippet'){
+  return `<div class="code-wrap"><div class="code-bar"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-title">${esc(title)}</span><button class="copy" data-copy="${id}">复制</button></div><pre class="code" id="${id}">${hl(code)}</pre></div>`;
+}
+
+const KPI_ICONS={
+  tok:'<path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>',
+  avg:'<path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/>',
+  tpm:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  calls:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  ratio:'<circle cx="9" cy="9" r="5"/><circle cx="15" cy="15" r="5"/>',
+  lat:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  err:'<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.6 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.6a2 2 0 0 0-3.4 0z"/>',
+  org:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  ses:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.4A8 8 0 1 1 21 12z"/>',
+  users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'
+};
+function kpiCard(lab,valHtml,footHtml,icoKey='tok',delay=0){
+  return `<div class="card kpi anim-in" style="--d:${delay}ms">
+    <div class="kpi-top"><span class="lab">${lab}</span><span class="kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${KPI_ICONS[icoKey]||KPI_ICONS.tok}</svg></span></div>
+    <div class="val">${valHtml}</div>
+    <div class="foot">${footHtml}</div>
+    <div class="kpi-bar"></div>
+  </div>`;
+}
+function animVal(val,fmt='tok'){
+  const txt=fmt==='tok'?fmtTok(val):fmt==='num'?fmtNum(val):fmt==='ms'?fmtMs(val):fmt==='dec'?val.toFixed(1):String(val);
+  return `<span class="num-anim" data-target="${val}" data-fmt="${fmt}">${txt}</span>`;
+}
+let _animRaf=0;
+function animateCounters(root){
+  cancelAnimationFrame(_animRaf);
+  const els=[...root.querySelectorAll('.num-anim')];
+  if(!els.length||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const dur=480,t0=performance.now();
+  const step=now=>{
+    const p=Math.min(1,(now-t0)/dur);
+    const ease=1-Math.pow(1-p,3);
+    els.forEach(el=>{
+      const target=+el.dataset.target;const fmt=el.dataset.fmt;const v=target*ease;
+      el.textContent=fmt==='tok'?fmtTok(v):fmt==='num'?fmtNum(v):fmt==='ms'?fmtMs(Math.round(v)):fmt==='dec'?v.toFixed(1):Math.round(v);
+    });
+    if(p<1)_animRaf=requestAnimationFrame(step);
+  };
+  _animRaf=requestAnimationFrame(step);
+}
+
+function barList(items,total){
+  const max=Math.max(...items.map(x=>x.v),1);
+  return `<div class="bars">${items.map((x,idx)=>`<div class="row" title="${esc(x.label)}：${fmtTok(x.v)} Token（${(x.v/Math.max(1,total)*100).toFixed(1)}%）">
+    <div class="lab"><span class="sw" style="background:${x.c||'var(--s1)'};color:${x.c||'var(--s1)'}"></span>${esc(x.label)}</div>
+    <div class="track"><div class="fill" style="width:${(x.v/max*100).toFixed(1)}%;background:linear-gradient(90deg,${x.c||'var(--s1)'},color-mix(in srgb,${x.c||'var(--s1)'} 72%,white));animation-delay:${idx*45}ms"></div></div>
+    <div class="v">${fmtTok(x.v)}<small>${(x.v/Math.max(1,total)*100).toFixed(0)}%</small></div></div>`).join('')}</div>`;
+}
+const SCOL=['var(--s1)','var(--s2)','var(--s3)','var(--s4)','var(--s5)','var(--s6)','var(--s7)','var(--s8)'];
+function ranked(obj,colorFn){return Object.entries(obj).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).map(([k,v],i)=>({label:colorFn?colorFn(k).label:k,v,c:colorFn?colorFn(k).c:SCOL[Math.min(i,7)]}))}
+function foldOther(items,n=6){if(items.length<=n)return items;const head=items.slice(0,n-1);const rest=items.slice(n-1).reduce((s,x)=>s+x.v,0);return[...head,{label:'其他',v:rest,c:'var(--axis)'}]}
+const modelColor=k=>({label:MODELS[k]?MODELS[k].name:k,c:MODELS[k]?MODELS[k].c:'#999'});
+
+/* 平滑三次贝塞尔曲线路径（底部钳制） */
+function smoothPath(pts,yBase){
+  if(!pts.length)return '';
+  if(pts.length===1)return `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+  let d=`M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+  for(let i=0;i<pts.length-1;i++){
+    const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
+    const cp1x=p1.x+(p2.x-p0.x)/6,cp1y=Math.min(yBase,p1.y+(p2.y-p0.y)/6);
+    const cp2x=p2.x-(p3.x-p1.x)/6,cp2y=Math.min(yBase,p2.y-(p3.y-p1.y)/6);
+    d+=` C${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+/* 发光平滑面积折线图：十字准线 + 突增雷达光环 + 磁吸浮窗 */
+function lineChart(el,daily,dates){
+  if(!el)return;
+  const W=el.clientWidth||800,H=258,P={l:66,r:24,t:28,b:30};
+  const vals=daily.map(d=>d.tok);const max=niceMax(Math.max(...vals,1)*1.12);
+  const x=i=>P.l+(W-P.l-P.r)*(dates.length===1?0.5:i/(dates.length-1));
+  const y=v=>P.t+(H-P.t-P.b)*(1-v/max);
+  const y0=y(0);
+  const pts=vals.map((v,i)=>({x:x(i),y:y(v)}));
+  const lineD=smoothPath(pts,y0);
+  const areaD=`${lineD} L${pts[pts.length-1].x.toFixed(1)},${y0.toFixed(1)} L${pts[0].x.toFixed(1)},${y0.toFixed(1)} Z`;
+  const gid='lc_'+Math.random().toString(36).slice(2,8);
+  const sp=spikesOf(vals);
+  let g='';
+  for(let k=0;k<=4;k++){
+    const v=max*k/4;
+    g+=`<line x1="${P.l}" x2="${W-P.r}" y1="${y(v)}" y2="${y(v)}" stroke="${k?'var(--grid)':'var(--axis)'}" ${k?'stroke-dasharray="3 4"':''}/>
+        <text x="${P.l-10}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink3)">${fmtTok(v)}</text>`;
+  }
+  const step=Math.ceil(dates.length/7);
+  dates.forEach((d,i)=>{if((i%step===0&&dates.length-1-i>=Math.ceil(step*0.6))||i===dates.length-1)g+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle" font-size="11" fill="var(--ink3)">${dlab(d)}</text>`});
+  let sm='';
+  sp.forEach(s=>{
+    const cx=x(s.i),cy=y(vals[s.i]);
+    sm+=`<circle cx="${cx}" cy="${cy}" r="11" fill="none" stroke="var(--serious)" stroke-width="1.5" class="spike-ring"/>
+         <circle cx="${cx}" cy="${cy}" r="5.5" fill="var(--serious)" stroke="var(--bg)" stroke-width="2"/>
+         <rect x="${cx-36}" y="${cy-28}" width="72" height="19" rx="9" fill="var(--warn-bg)" stroke="rgba(245,158,11,.45)"/>
+         <text x="${cx}" y="${cy-15}" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--warn-ink)">▲ 突增 ×${s.ratio.toFixed(1)}</text>`;
+  });
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}">
+    <defs>
+      <linearGradient id="${gid}_a" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0%" stop-color="var(--accent)" stop-opacity=".34"/>
+        <stop offset="55%" stop-color="var(--accent-2)" stop-opacity=".10"/>
+        <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="${gid}_s" x1="0" x2="1" y1="0" y2="0">
+        <stop offset="0%" stop-color="var(--accent)"/>
+        <stop offset="100%" stop-color="var(--accent-2)"/>
+      </linearGradient>
+      <filter id="${gid}_g" x="-10%" y="-20%" width="120%" height="140%">
+        <feGaussianBlur stdDeviation="3" result="blur"/>
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+    ${g}
+    <path d="${areaD}" fill="url(#${gid}_a)"/>
+    <path d="${lineD}" fill="none" stroke="url(#${gid}_s)" stroke-width="2.5" stroke-linecap="round" filter="url(#${gid}_g)" class="chart-line-draw"/>
+    ${sm}
+    <line class="xh" y1="${P.t}" y2="${y0}" stroke="var(--accent)" stroke-width="1.2" stroke-dasharray="3 3" opacity="0"/>
+    <circle class="xd2" r="9" fill="var(--accent)" opacity="0"/>
+    <circle class="xd" r="4.5" fill="var(--accent)" stroke="#fff" stroke-width="2" opacity="0"/>
+    <rect x="${P.l}" y="${P.t}" width="${W-P.l-P.r}" height="${H-P.t-P.b}" fill="transparent" class="hit"/>
+  </svg><div class="tip"></div>`;
+  const svg=el.querySelector('svg'),tip=el.querySelector('.tip'),xh=el.querySelector('.xh'),xd=el.querySelector('.xd'),xd2=el.querySelector('.xd2');
+  el.querySelector('.hit').addEventListener('mousemove',e=>{
+    const rc=svg.getBoundingClientRect();const mx=(e.clientX-rc.left)*W/rc.width;
+    const i=Math.max(0,Math.min(vals.length-1,Math.round((mx-P.l)/((W-P.l-P.r)/(Math.max(1,vals.length-1))))));
+    const d=daily[i],cx=x(i),cy=y(vals[i]);
+    xh.setAttribute('x1',cx);xh.setAttribute('x2',cx);xh.setAttribute('opacity',.75);
+    xd.setAttribute('cx',cx);xd.setAttribute('cy',cy);xd.setAttribute('opacity',1);
+    xd2.setAttribute('cx',cx);xd2.setAttribute('cy',cy);xd2.setAttribute('opacity',.22);
+    const s=sp.find(q=>q.i===i);
+    tip.innerHTML=`<b>${dlab(dates[i])}</b>${dates[i].getDay()%6===0?' · 周末':''}<br>总 Token：<b>${fmtTok(d.tok)}</b><br>输入：${fmtTok(d.in)}　输出：${fmtTok(d.out)}<br>调用次数：${fmtNum(d.calls)}${s?`<br><span style="color:#FCD34D">▲ 较前 7 日均值 ×${s.ratio.toFixed(1)}</span>`:''}`;
+    const pctX=cx/W*100;
+    tip.style.left=Math.max(14,Math.min(86,pctX))+'%';
+    tip.style.top=(cy/H*rc.height)+'px';
+    tip.style.opacity=1;
+  });
+  el.querySelector('.hit').addEventListener('mouseleave',()=>{tip.style.opacity=0;xh.setAttribute('opacity',0);xd.setAttribute('opacity',0);xd2.setAttribute('opacity',0)});
+}
+
+/* 交互式发光环形图 */
+function donutChart(el,items,total){
+  if(!el)return;
+  if(!items.length||total<=0){el.innerHTML='<div class="muted" style="padding:30px 0;text-align:center">暂无数据</div>';return}
+  const R=58,C=2*Math.PI*R,gap=items.length>1?3.2:0;
+  let acc=0;
+  const segs=items.map((x,idx)=>{
+    const frac=x.v/total;const len=Math.max(2,frac*C-gap);
+    const off=-acc*C;acc+=frac;
+    return{...x,idx,pct:(frac*100).toFixed(1),len,off};
+  });
+  const gid='dn_'+Math.random().toString(36).slice(2,8);
+  el.innerHTML=`<div class="donut-wrap">
+    <div class="donut-svg">
+      <svg viewBox="0 0 150 150" width="136" height="136">
+        <circle cx="75" cy="75" r="${R}" fill="none" stroke="var(--fill)" stroke-width="14"/>
+        <g transform="rotate(-90 75 75)">
+          ${segs.map(s=>`<circle class="donut-seg" data-di="${s.idx}" cx="75" cy="75" r="${R}" fill="none" stroke="${s.c}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${s.len.toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${s.off.toFixed(2)}"/>`).join('')}
+        </g>
+      </svg>
+      <div class="donut-center">
+        <div class="dc-lab" id="${gid}_l">总消耗</div>
+        <div class="dc-val" id="${gid}_v">${fmtTok(total)}</div>
+        <div class="dc-pct" id="${gid}_p">100%</div>
+      </div>
+    </div>
+    <div class="donut-leg">
+      ${segs.map(s=>`<div class="donut-item" data-di="${s.idx}" title="${esc(s.label)} · ${fmtTok(s.v)} Token (${s.pct}%)">
+        <span class="sw" style="background:${s.c};color:${s.c};margin:0"></span>
+        <span class="dl-name">${esc(s.label)}</span>
+        <span class="dl-val"><b>${s.pct}%</b><span class="dl-tok">${fmtTok(s.v)}</span></span>
+      </div>`).join('')}
+    </div>
+  </div>`;
+  const lab=el.querySelector('#'+gid+'_l'),val=el.querySelector('#'+gid+'_v'),pct=el.querySelector('#'+gid+'_p');
+  const circles=[...el.querySelectorAll('.donut-seg')],rows=[...el.querySelectorAll('.donut-item')];
+  const focus=idx=>{
+    if(idx===null){
+      lab.textContent='总消耗';val.textContent=fmtTok(total);pct.textContent='100%';
+      circles.forEach(c=>{c.style.opacity=1;c.setAttribute('stroke-width','14')});
+      rows.forEach(r=>{r.classList.remove('act');r.style.opacity=1});
+      return;
+    }
+    const s=segs[idx];
+    lab.textContent=s.label;val.textContent=fmtTok(s.v);pct.textContent=s.pct+'%';
+    circles.forEach((c,i)=>{c.style.opacity=i===idx?1:.25;c.setAttribute('stroke-width',i===idx?'17':'13')});
+    rows.forEach((r,i)=>{r.classList.toggle('act',i===idx);r.style.opacity=i===idx?1:.55});
+  };
+  el.querySelectorAll('[data-di]').forEach(n=>{
+    n.addEventListener('mouseenter',()=>focus(+n.dataset.di));
+    n.addEventListener('mouseleave',()=>focus(null));
+  });
+}
+
+function spark(v){
+  const W=114,H=28,mx=Math.max(...v,1);
+  const pts=v.map((y,i)=>({x:i/(v.length-1||1)*W,y:H-3-y/mx*(H-6)}));
+  const poly=pts.map(p=>`${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const area=`M0,${H} L${poly.replace(/ /g,' L')} L${W},${H} Z`;
+  const last=pts[pts.length-1]||{x:W,y:H/2};
+  const gid='sp_'+Math.random().toString(36).slice(2,8);
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity=".28"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs><path d="${area}" fill="url(#${gid})"/><polyline points="${poly}" fill="none" stroke="var(--accent)" stroke-width="1.7" stroke-linejoin="round"/><circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="2.5" fill="var(--accent)"/></svg>`;
+}
+
+/* ============================================================
+ * 导航 & 路由
+ * ============================================================ */
+const PAGES=[
+ {sec:'接入'},
+ {id:'sdk',name:'SDK 接入向导',title:'SDK 接入向导',sub:'四步上线，核心代码三行 · 演示 SDK 从颁发、埋点到脉冲光流数据回收的全过程'},
+ {sec:'Owner 视图'},
+ {id:'usage',name:'我的用量',title:'我的用量',sub:'按 Agent 汇总的消耗、发光趋势与多维分布洞察'},
+ {id:'calls',name:'调用明细',title:'调用明细 & 链路分析',sub:'Trace 列表可筛选排序；点击查看 Task 节点耗时与 Token、火焰图、光流拓扑图、关联日志与指标'},
+ {id:'sessions',name:'会话分析',title:'LLM 会话分析',sub:'以会话为单位追踪多轮对话的 Token 消耗与调用链路，支持逐轮下钻'},
+ {sec:'管理者'},
+ {id:'global',name:'全局视图',title:'全局视图',sub:'按组织、Agent、模型汇总排行，异常突增主动雷达，明细可导出 CSV',admin:true},
+ {id:'admin',name:'平台管理',title:'平台管理',sub:'Agent 注册与 Key、SDK 远程配置、接入健康度与告警规则',admin:true},
+];
+const ICON={
+ sdk:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+ usage:'<path d="M4 20V11M10 20V4M16 20v-8M21 20H3"/>',
+ calls:'<path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+ sessions:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.4A8 8 0 1 1 21 12z"/>',
+ global:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+ admin:'<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+ lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'};
+const svgI=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
+
+function renderNav(){
+  document.getElementById('nav').innerHTML=PAGES.map(p=>{
+    if(p.sec)return `<div class="nav-sec">${p.sec}</div>`;
+    const locked=p.admin&&S.role!=='admin';
+    return `<a class="${S.page===p.id?'on':''} ${locked?'locked':''}" data-page="${p.id}" title="${locked?'需要「平台管理者」角色（AIOS-IAM 授权）':''}"><span class="ico">${svgI(p.id)}</span><span class="lbl">${p.name}</span>${locked?'<span class="tag" style="padding:0 5px;background:transparent"><span class="ico" style="width:13px;height:13px">'+svgI('lock')+'</span></span>':p.id==='calls'&&TRACES.some(t=>t.isNew)?'<span class="tag new">新</span>':''}</a>`;
+  }).join('');
+}
+function updateSysPill(){
+  const va=visibleAgents();
+  document.getElementById('sysPill').innerHTML=`<span class="dot" style="margin-right:2px"></span>可见 Agent <b>${va.length}</b> · Trace <b>${fmtNum(TRACES.filter(t=>va.some(a=>a.id===t.agent)).length)}</b>`;
+}
+function go(page){S.page=page;render();document.getElementById('main').scrollTop=0}
+function render(){
+  renderNav();updateSysPill();
+  const p=PAGES.find(x=>x.id===S.page);
+  document.getElementById('pageTitle').textContent=p.title;
+  document.getElementById('pageSub').textContent=p.sub;
+  document.getElementById('crumbTitle').textContent='› '+p.title;
+  const av=document.getElementById('avatar');av.textContent=S.role==='admin'?'周':'陈';
+  av.style.background=S.role==='admin'?'linear-gradient(135deg,#818CF8,#A78BFA)':'linear-gradient(135deg,#38BDF8,#6366F1)';
+  const c=document.getElementById('content');
+  if(p.admin&&S.role!=='admin'){c.innerHTML=`<div class="card lockpage anim-in"><div style="font-size:40px">🔒</div><h3>无权访问</h3><p>当前身份「Agent Owner」只能查看自己名下 Agent 的数据。<br>可见范围由 AIOS-IAM 控制，请在右上角切换为「平台管理者」体验全局视图。</p></div>`;return}
+  ({sdk:renderSDK,usage:renderUsage,calls:renderCalls,sessions:renderSessions,global:renderGlobal,admin:renderAdmin})[S.page](c);
+  animateCounters(c);
+}
+document.getElementById('nav').addEventListener('click',e=>{const a=e.target.closest('a[data-page]');if(a)go(a.dataset.page)});
+document.getElementById('roleSel').addEventListener('change',async e=>{S.role=e.target.value;store.set('tk-role',S.role);S.ownerAgent='all';S.detail.agent='all';S.detail.page=0;S.ses.agent='all';try{await loadData()}catch(err){toast('加载失败：'+err.message)}render();toast(S.role==='admin'?'已切换为平台管理者：可见全部 Agent':'已切换为 Agent Owner：仅可见自己名下 Agent')});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-copy]');if(!b)return;
+  const txt=document.getElementById(b.dataset.copy).innerText;
+  (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>{
+    const old=b.textContent;b.textContent='✓ 已复制';setTimeout(()=>{if(b)b.textContent=old},1300);
+    toast('已复制到剪贴板');
+  },()=>toast('复制失败，请手动选择'));
+});
+/* 卡片聚光灯鼠标跟随 */
+document.addEventListener('pointermove',e=>{
+  const card=e.target.closest('.card');if(!card)return;
+  const rc=card.getBoundingClientRect();
+  card.style.setProperty('--mx',(e.clientX-rc.left)+'px');
+  card.style.setProperty('--my',(e.clientY-rc.top)+'px');
+},{passive:true});
+
+let rsz;window.addEventListener('resize',()=>{clearTimeout(rsz);rsz=setTimeout(()=>{if(S.page!=='sdk')render()},150)});
+
+/* 活体 Collector 波形心跳 */
+const LIVE_PTS=[2.18,2.24,2.31,2.27,2.38,2.45,2.34,2.41,2.52,2.44,2.39,2.48,2.42,2.50];
+function drawLiveSpark(){
+  const el=document.getElementById('liveSpark');if(!el)return;
+  const W=196,H=22,mn=1.9,mx=2.8;
+  const pts=LIVE_PTS.map((v,i)=>`${(i/(LIVE_PTS.length-1)*W).toFixed(1)},${(H-2-(v-mn)/(mx-mn)*(H-4)).toFixed(1)}`);
+  const area=`M0,${H} L${pts.join(' L')} L${W},${H} Z`;
+  const last=pts[pts.length-1].split(',');
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="liveG" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="var(--green)" stop-opacity=".35"/><stop offset="100%" stop-color="var(--green)" stop-opacity="0"/></linearGradient></defs><path d="${area}" fill="url(#liveG)"/><polyline points="${pts.join(' ')}" fill="none" stroke="var(--green)" stroke-width="1.6" stroke-linejoin="round"/><circle cx="${last[0]}" cy="${last[1]}" r="2.4" fill="var(--green)"/></svg>`;
+}
+drawLiveSpark();
+setInterval(()=>{
+  if(document.hidden)return;
+  const prev=LIVE_PTS[LIVE_PTS.length-1];
+  const next=Math.max(2.05,Math.min(2.72,+(prev+(Math.random()-0.48)*0.18).toFixed(2)));
+  LIVE_PTS.shift();LIVE_PTS.push(next);
+  const rv=document.getElementById('liveEvRate');if(rv){const h=Date.now()-3600e3;rv.textContent=TRACES.filter(t=>t.ts>=h).length+' trace/h'}
+  drawLiveSpark();
+},1600);
+
+/* ============================================================
+ * 页面 1：SDK 接入向导
+ * ============================================================ */
+const STEPS=[['注册 Agent','Control Plane 登记，自动建 Project、发 Key'],['安装 SDK','pip / npm 安装 lnv-token SDK'],['初始化 + 埋点','一行 init，按需打场景与用户标签'],['验证上线','运行一次调用，门户看到首条 Trace']];
+function renderSDK(c){
+  const st=STEPS.map((s,i)=>{const n=i+1;const done=(n===1&&S.reg)||(n===2&&S.installed)||(n===3&&S.reg&&S.installed&&S.step>3)||(n===4&&S.ran);
+    return `<div class="step ${S.step===n?'on':''} ${done&&S.step!==n?'done':''}" data-step="${n}"><div class="n">${done&&S.step!==n?'✓':n}</div><div><b>STEP ${n} · ${s[0]}</b><span>${s[1]}</span></div></div>`}).join('');
+  c.innerHTML=`<div class="steps anim-in">${st}</div>
+  <div class="grid sdk-grid" style="grid-template-columns:minmax(0,1fr) 344px;align-items:start">
+    <div class="card anim-in" style="--d:40ms" id="stepBody"></div>
+    <div class="card anim-in" style="position:sticky;top:74px;--d:80ms">
+      <h3>Token SDK 架构</h3><div class="desc">在 Langfuse SDK 之上封装平台规则；业务方只拿平台签发的 Agent Key</div>
+      <div class="layers" id="layers">
+        <div class="layer" data-l="api"><div class="t"><i>1</i>开发者 API</div><div class="items"><span data-i="init">init(agent_key)</span><span data-i="observe">@observe</span><span data-i="tag">tag(user, session)</span><span data-i="manual">手动上报 generation</span></div></div>
+        <div class="layer" data-l="auto"><div class="t"><i>2</i>自动埋点</div><div class="items"><span data-i="openai">OpenAI</span><span>Anthropic</span><span>LangChain</span><span>LlamaIndex</span><span>OTel GenAI 约定</span></div></div>
+        <div class="layer" data-l="pipe"><div class="t"><i>3</i>处理管线（SDK 核心）</div><div class="items"><span data-i="label">标签注入</span><span data-i="redact">脱敏</span><span data-i="sample">采样（用量 100%）</span><span data-i="ctx">上下文传播</span></div></div>
+        <div class="layer" data-l="exp"><div class="t"><i>4</i>导出</div><div class="items"><span data-i="batch">异步批量</span><span data-i="buffer">本地缓冲</span><span data-i="retry">失败重试</span><span data-i="otlp">OTLP/HTTP → Collector</span></div></div>
+        <div class="layer base" data-l="base"><div class="t"><i>5</i>底座</div><div class="items"><span>Langfuse SDK（OTel 原生）</span><span>OpenTelemetry</span><span data-i="rcfg">远程配置拉取</span></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card anim-in" style="--d:110ms"><h3>两种接入方式</h3><div class="desc">按 Agent 的改造条件选择，接入后在门户中的可见粒度不同</div>
+      <div class="tbl-wrap"><table><thead><tr><th>方式</th><th>适用</th><th>能看到</th><th>Demo 示例</th></tr></thead><tbody>
+      <tr><td><b>A 自动埋点</b> <span class="pill blue">推荐</span></td><td>主流框架（OpenAI / LangChain…）</td><td>明细 + 用量</td><td class="muted">Vetra、代码评审、采购、合同、客服</td></tr>
+      <tr><td><b>B 手动上报</b></td><td>自研调用、私有模型</td><td>明细 + 用量</td><td class="muted">营销文案（私有 Qwen-72B）</td></tr>
+      </tbody></table></div>
+      <div class="note" style="margin-top:12px"><b>接入规范</b>　必填 <span class="mono">scenario</span> 与 <span class="mono">user_id</span>；Key 只放环境变量或密钥库，不写进代码。</div>
+    </div>
+    <div class="card anim-in" style="--d:140ms"><h3>SDK 设计要点</h3><div class="desc">在第 4 步运行示例调用时可以逐项观察</div>
+      <div class="grid g2" style="gap:10px">
+        <div class="feat"><div class="fi">🪶</div><div><b>零侵入</b><p>一行 init，主流框架自动埋点</p></div></div>
+        <div class="feat"><div class="fi">🚀</div><div><b>不拖业务</b><p>异步上报；平台故障不影响调用，恢复后补传</p></div></div>
+        <div class="feat"><div class="fi">📦</div><div><b>用量不丢</b><p>采样只丢 Prompt 内容，Token 全量上报</p></div></div>
+        <div class="feat"><div class="fi">🔐</div><div><b>归属可信</b><p>Agent / Owner 标签按 Key 下发，不可改写</p></div></div>
+        <div class="feat"><div class="fi">🔗</div><div><b>跨 Agent 串联</b><p>Trace 上下文随调用传递</p></div></div>
+        <div class="feat"><div class="fi">🎛️</div><div><b>远程配置</b><p>采样率、脱敏规则、Prompt 开关统一下发</p></div></div>
+      </div>
+    </div>
+  </div>`;
+  c.querySelectorAll('[data-step]').forEach(el=>el.onclick=()=>{if(S.running)return;S.step=+el.dataset.step;renderSDK(c)});
+  ({1:step1,2:step2,3:step3,4:step4})[S.step](document.getElementById('stepBody'));
+}
+function step1(b){
+  if(S.reg){
+    b.innerHTML=`<h3>STEP 1 · 注册 Agent</h3><div class="desc">已在 AIOS Control Plane 登记，平台自动创建 Langfuse Project 并签发 SDK Key（一 Agent 一 Project）</div>
+    <div class="success"><div style="font-size:26px">✅</div><div style="flex:1"><b>${esc(S.reg.name)}</b> 注册成功<div class="muted" style="font-size:12.5px">Agent ID <span class="mono">${S.reg.id}</span> · Project <span class="mono">${S.reg.project}</span> · Owner ${ME.owner}（已同步自 Control Plane）</div></div></div>
+    <div style="margin-top:14px" class="muted">SDK Key（仅显示一次，请存入环境变量或密钥库）</div>
+    <div class="keybox"><span class="mono" style="flex:1;color:var(--accent-ink)" id="keyTxt">${S.reg.key}</span><button class="btn sm" data-copy="keyTxt">复制</button></div>
+    <div class="kv" style="margin-top:14px">
+      <div>平台地址</div><div><span class="mono">${esc(location.origin)}</span>（<span class="mono">LNV_TOKEN_HOST</span> / <span class="mono">LANGFUSE_HOST</span>）</div>
+      <div>Langfuse 兼容</div><div>官方 Langfuse SDK 直连：<span class="mono">LANGFUSE_PUBLIC_KEY=${esc(S.reg.publicKey||'')}</span>，<span class="mono">LANGFUSE_SECRET_KEY</span> = 上方 SDK Key</div>
+      <div>Key 绑定</div><div>agent_id = <span class="mono">${S.reg.id}</span>，owner = ${ME.owner}，org = ${esc(S.reg.org)}</div>
+      <div>可见范围</div><div>AIOS-IAM 自动授权：Owner 本人 + 平台管理者</div>
+      <div>默认远程配置</div><div>Prompt 采集 <b>关闭</b> · Prompt 采样率 ${S.cfg.sampleRate}% · 脱敏：手机号 / 邮箱 / 身份证 / API Key</div>
+    </div>
+    <div style="margin-top:18px;display:flex;gap:10px"><button class="btn pri" id="next">下一步：安装 SDK →</button></div>`;
+    b.querySelector('#next').onclick=()=>{S.step=2;render()};return;
+  }
+  b.innerHTML=`<h3>STEP 1 · 注册 Agent</h3><div class="desc">在 AIOS Control Plane 登记 Agent；平台自动建 Project、发 Key，并同步 Owner 信息</div>
+  <div class="form">
+    <label>Agent 名称</label><input id="fName" value="会议纪要 Agent">
+    <label>所属组织</label><select id="fOrg"><option>数字化平台部</option><option>研发效能部</option><option>供应链中心</option><option>市场部</option></select>
+    <label>Owner</label><input value="${ME.owner}（当前登录人，来自 ADFS）" disabled>
+    <label>主要场景</label><input id="fScen" value="meeting_summary">
+    <label>接入方式</label><select id="fMode"><option value="A">A 自动埋点（推荐）</option><option value="B">B 手动上报</option></select>
+    <label>主要模型</label><select id="fModel"><option value="gpt-4o">GPT-4o</option><option value="claude-sonnet">Claude Sonnet</option><option value="qwen-max">Qwen-Max</option></select>
+    <label></label><div><button class="btn pri" id="regBtn">在 Control Plane 注册并签发 Key</button></div>
+  </div>
+  <div class="note blue" style="margin-top:16px">注册即签发：SDK Key 与 Agent ID 一一绑定，Agent / Owner 标签由平台按 Key 下发，业务方无法改写，天然按 Owner 隔离。</div>`;
+  b.querySelector('#regBtn').onclick=async e=>{
+    const name=b.querySelector('#fName').value.trim()||'未命名 Agent';
+    e.target.disabled=true;e.target.textContent='正在注册…';
+    const scen=b.querySelector('#fScen').value.trim()||'default';
+    const model=b.querySelector('#fModel').value;
+    try{
+      const r=await API.post('/api/agents',{name,org:b.querySelector('#fOrg').value,scenario:scen,mode:b.querySelector('#fMode').value,model});
+      S.reg={id:r.agent.id,name:r.agent.name,org:r.agent.org,scen,model,mode:r.agent.mode,project:r.project,key:r.agentKey,publicKey:r.publicKey};
+      await loadData();
+    }catch(err){e.target.disabled=false;e.target.textContent='在 Control Plane 注册并签发 Key';toast('注册失败：'+err.message);return}
+    toast('Agent 注册成功，Key 已签发');render();
+  };
+}
+function step2(b){
+  const py=`pip install ./sdk/python            # 在本仓库根目录执行（零依赖，仅标准库）`;
+  const ts=`npm install ./sdk/js                # 在本仓库根目录执行（零依赖，Node.js >= 18）`;
+  b.innerHTML=`<div class="card-h"><div><h3>STEP 2 · 安装 SDK</h3><div class="desc" style="margin:0">SDK 源码位于本仓库 <span class="mono">sdk/python</span> 与 <span class="mono">sdk/js</span>，可发布到内部制品库；其他语言用官方 Langfuse SDK 或 OTLP 直连</div></div><div class="sp"></div>
+  <div class="seg"><button data-lang="py" class="${S.lang==='py'?'on':''}">Python</button><button data-lang="ts" class="${S.lang==='ts'?'on':''}">TypeScript</button></div></div>
+  ${codeBlock(S.lang==='py'?py:ts,'instCmd',S.lang==='py'?'terminal · pip':'terminal · npm')}
+  <div style="margin:14px 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn pri" id="instBtn">▶ 模拟执行安装</button><span class="muted" style="font-size:12.5px">协议：Langfuse Ingestion API（官方 Langfuse SDK 亦可直接上报到本平台）</span></div>
+  <div class="term" id="term">${S.installed?'<span class="g">$ (已安装)</span>\n<span class="w">✔ lnv-token-sdk 1.0.0 已就绪</span>':'<span class="g">$ 等待执行…</span>'}</div>
+  <div style="margin-top:16px"><button class="btn pri" id="next" ${S.installed?'':'disabled'}>下一步：初始化 + 埋点 →</button></div>`;
+  b.querySelectorAll('[data-lang]').forEach(x=>x.onclick=()=>{S.lang=x.dataset.lang;step2(b)});
+  b.querySelector('#next').onclick=()=>{S.step=3;render()};
+  b.querySelector('#instBtn').onclick=async e=>{
+    e.target.disabled=true;const t=b.querySelector('#term');
+    const lines=S.lang==='py'?[
+      '<span class="g">$ pip install ./sdk/python</span>','Processing ./sdk/python','  Installing build dependencies ... done','  Getting requirements to build wheel ... done',
+      'Building wheels for collected packages: lnv-token-sdk','  Created wheel for lnv-token-sdk: lnv_token_sdk-1.0.0-py3-none-any.whl','Installing collected packages: lnv-token-sdk',
+      '<span class="w">Successfully installed lnv-token-sdk-1.0.0</span>']:[
+      '<span class="g">$ npm install ./sdk/js</span>','npm info using npm@10 node@v20',
+      '<span class="w">added 1 package in 1s</span>','<span class="w">+ @lnv/token-sdk@1.0.0</span>'];
+    t.innerHTML='';for(const l of lines){t.innerHTML+=l+'\n';t.scrollTop=1e4;await sleep(240)}
+    S.installed=true;t.innerHTML+='\n<span class="b">✔ 安装完成，可以进入下一步</span>';b.querySelector('#next').disabled=false;
+  };
+}
+function sdkCode(){
+  const sc=S.reg?S.reg.scen:'code_review';
+  const env=`# .env（Key 只放环境变量或密钥库，不写进代码）\nAGENT_KEY=${S.reg?S.reg.key:'sk-lnv-xxxx'}\nLNV_TOKEN_HOST=${location.origin}`;
+  if(S.lang==='py')return{env,
+   main:`# pip install ./sdk/python
+import os
+from lnv_token import init, observe, tag
+
+init(agent_key=os.environ["AGENT_KEY"])   # host 读取 LNV_TOKEN_HOST
+# 自动埋点：from lnv_token import wrap_openai; client = wrap_openai(OpenAI())
+
+@observe(scenario="${sc}")
+def run(task, user):
+    tag(user_id=user.id, session_id=task.id)
+    return llm.chat(build_prompt(task))
+# Token、耗时、模型自动上报`,
+   manual:`# 方式 B：自研调用 / 私有模型，手动上报 generation
+from lnv_token import generation
+
+with generation(name="private-llm", model="lnv-qwen-72b", input=prompt) as g:
+    resp = my_llm.call(prompt)
+    g.update(output=resp.text, usage={"input": resp.in_tok, "output": resp.out_tok})`};
+  return{env,
+   main:`// npm install ./sdk/js
+import { init, observe, tag } from "@lnv/token-sdk";
+
+init({ agentKey: process.env.AGENT_KEY! }); // host 读取 LNV_TOKEN_HOST
+// 自动埋点：import { wrapOpenAI } from "@lnv/token-sdk"; const client = wrapOpenAI(new OpenAI());
+
+export const run = observe({ scenario: "${sc}" }, async (task, user) => {
+  tag({ userId: user.id, sessionId: task.id });
+  return llm.chat(buildPrompt(task));
+});
+// Token、耗时、模型自动上报`,
+   manual:`// 方式 B：自研调用 / 私有模型，手动上报 generation
+import { generation } from "@lnv/token-sdk";
+
+await generation({ name: "private-llm", model: "lnv-qwen-72b", input: prompt }, async (g) => {
+  const resp = await myLlm.call(prompt);
+  g.update({ output: resp.text, usage: { input: resp.inTok, output: resp.outTok } });
+});`};
+}
+function step3(b){
+  const k=sdkCode();
+  b.innerHTML=`<div class="card-h"><div><h3>STEP 3 · 初始化 + 埋点</h3><div class="desc" style="margin:0">核心代码三行：<b>init</b> 初始化、<b>@observe</b> 标注场景、<b>tag</b> 绑定用户与会话</div></div><div class="sp"></div>
+  <div class="seg"><button data-lang="py" class="${S.lang==='py'?'on':''}">Python</button><button data-lang="ts" class="${S.lang==='ts'?'on':''}">TypeScript</button></div></div>
+  ${S.reg?'':'<div class="note" style="margin-bottom:10px">尚未注册 Agent，代码中的 Key 为占位符。<a href="#" id="toS1">返回 STEP 1 注册</a></div>'}
+  ${codeBlock(k.env,'envCode','.env')}<div style="height:10px"></div>
+  ${codeBlock(k.main,'mainCode',S.lang==='py'?'agent.py':'agent.ts')}
+  <div class="grid g3" style="margin-top:14px;gap:10px">
+    <div class="note blue"><b>① init(agent_key)</b><br>用 Key 换取平台身份；拉取远程配置（采样率、脱敏规则、Prompt 开关）</div>
+    <div class="note blue"><b>② @observe(scenario)</b><br>创建 Trace / Span；自动挂载 OpenAI、LangChain 等 SDK 的 Generation 埋点</div>
+    <div class="note blue"><b>③ tag(user, session)</b><br>补充调用方维度；Agent、Owner、组织标签由平台按 Key 注入，无法改写</div>
+  </div>
+  <details style="margin-top:14px"><summary style="cursor:pointer;color:var(--accent-ink)">查看方式 B：手动上报示例（自研调用、私有模型）</summary><div style="margin-top:10px">${codeBlock(k.manual,'manCode',S.lang==='py'?'manual.py':'manual.ts')}</div></details>
+  <div style="margin-top:16px"><button class="btn pri" id="next">下一步：运行并验证上线 →</button></div>`;
+  b.querySelectorAll('[data-lang]').forEach(x=>x.onclick=()=>{S.lang=x.dataset.lang;step3(b)});
+  const t1=b.querySelector('#toS1');if(t1)t1.onclick=e=>{e.preventDefault();S.step=1;render()};
+  b.querySelector('#next').onclick=()=>{S.step=4;render()};
+  hlLayers(['api'],['init','observe','tag']);
+}
+function hlLayers(ls,items){document.querySelectorAll('#layers .layer').forEach(l=>l.classList.toggle('act',ls.includes(l.dataset.l)));document.querySelectorAll('#layers [data-i]').forEach(i=>i.classList.toggle('act',(items||[]).includes(i.dataset.i)))}
+
+const FLOW=[
+  ['<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M9 10h.01M15 10h.01M9 15h6"/>','业务 Agent','发起 LLM 调用'],
+  ['<path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>','Token SDK','埋点 · 标签 · 脱敏'],
+  ['<path d="M4 6h16v12H4z"/><path d="M8 10h8M8 14h5"/>','本地缓冲','异步批量'],
+  ['<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>','采集网关','OTel · Key 鉴权'],
+  ['<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>','Langfuse','ClickHouse / PG'],
+  ['<path d="M3 17l6-6 4 4 8-8"/>','分析层','多维聚合'],
+  ['<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>','门户','Owner 视图']
+];
+function step4(b){
+  const a=S.reg?AG[S.reg.id]:AG.codereview;
+  b.innerHTML=`<div class="card-h"><div><h3>STEP 4 · 验证上线</h3><div class="desc" style="margin:0">运行一次示例调用，观察事件在脉冲光流管线中的变化，以及数据如何回收到门户</div></div></div>
+  ${S.reg?'':`<div class="note" style="margin-bottom:12px">尚未注册新 Agent，将以已接入的「代码评审 Agent」演示。<a href="#" id="toS1">去注册自己的 Agent</a></div>`}
+  <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+    <button class="btn pri" id="runBtn">▶ 运行示例调用</button>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer"><button class="toggle ${S.failSim?'on':''}" id="failT"></button>模拟采集网关故障（验证「不拖业务、恢复补传」）</label>
+    <span class="pill blue">Prompt 采集：<b>${S.cfg.promptOn[a.id]?'开启':'关闭'}</b>（平台远程配置）</span>
+  </div>
+  <div class="flow" id="flow">${FLOW.map((f,i)=>`${i?`<div class="fconduit" data-a="${i}"><div class="fline"></div></div>`:''}<div class="fnode" data-n="${i}"><div class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${f[0]}</svg></div><b>${f[1]}</b><span>${f[2]}</span></div>`).join('')}</div>
+  <div class="grid g2s" style="grid-template-columns:1fr 1fr;gap:12px">
+    <div><div class="muted" style="font-size:12.5px;margin-bottom:6px;display:flex;justify-content:space-between"><span>SDK 遥测日志</span><span class="mono" style="font-size:11px;color:var(--ink3)">OTLP/HTTP · 4318</span></div><div class="term" id="log" style="min-height:300px;max-height:380px"><span class="g">等待运行…</span></div></div>
+    <div><div class="muted" style="font-size:12.5px;margin-bottom:6px;display:flex;justify-content:space-between"><span>事件载荷（Generation）</span><span class="pill blue" id="stageName">等待捕获</span></div><div class="payload" id="payload">{ }</div></div>
+  </div>
+  <div id="result" style="margin-top:14px"></div>`;
+  const t1=b.querySelector('#toS1');if(t1)t1.onclick=e=>{e.preventDefault();S.step=1;render()};
+  b.querySelector('#failT').onclick=e=>{S.failSim=!S.failSim;e.currentTarget.classList.toggle('on',S.failSim)};
+  b.querySelector('#runBtn').onclick=()=>runDemo(b,a);
+  if(S.ran&&S.ran.agent===a.id)showResult(b,S.ran);
+  hlLayers([],[]);
+}
+function redactText(s){
+  let o=s;
+  if(S.cfg.redact.phone)o=o.replace(/1[3-9]\d[ -]?\d{4}[ -]?\d{4}/g,'[手机号]');
+  if(S.cfg.redact.email)o=o.replace(/[\w.]+@[\w.]+\w/g,'[邮箱]');
+  if(S.cfg.redact.idcard)o=o.replace(/\d{17}[\dXx]/g,'[身份证]');
+  return o;
+}
+function renderPayload(obj,marks){
+  const lines=JSON.stringify(obj,null,2).split('\n');
+  return lines.map(l=>{const m=(l.match(/^\s*"([\w.]+)"/)||[])[1];const cls=marks&&marks.add&&marks.add.includes(m)?'add':marks&&marks.chg&&marks.chg.includes(m)?'chg':'';return `<span class="${cls}">${esc(l)}</span>`}).join('\n');
+}
+async function runDemo(b,a){
+  if(S.running)return;S.running=true;
+  const btn=b.querySelector('#runBtn');btn.disabled=true;btn.textContent='光流传输中…';
+  const log=b.querySelector('#log'),pl=b.querySelector('#payload'),sn=b.querySelector('#stageName'),res=b.querySelector('#result');res.innerHTML='';
+  const nodes=[...b.querySelectorAll('.fnode')],conduits=[...b.querySelectorAll('.fconduit')];
+  nodes.forEach(n=>n.className='fnode');conduits.forEach(x=>x.className='fconduit');
+  const P=(t,c='')=>{log.innerHTML+=(c?`<span class="${c}">${t}</span>`:t)+'\n';log.scrollTop=1e5};
+  const node=(i,st='act')=>{
+    nodes.forEach((n,k)=>{if(k<i&&n.classList.contains('act'))n.className='fnode ok'});
+    nodes[i].className='fnode '+st;
+    conduits.forEach((c,k)=>{if(k<i-1)c.className='fconduit ok';else if(k===i-1)c.className='fconduit '+(st==='bad'?'bad':'act')});
+  };
+  log.innerHTML='';
+  const r=rng(Date.now()%1e9);
+  let demo;
+  try{demo=await API.post('/api/demo/run',{agentId:a.id})}catch(err){P('[lnv-token] 上报失败：'+esc(err.message),'r');S.running=false;btn.disabled=false;btn.textContent='▶ 运行示例调用';return}
+  const tr={...demo.trace,ts:new Date(demo.trace.ts)};
+  const scen=tr.scenario,model=tr.model;
+  const g=tr.spans.find(s=>s.kind==='llm');
+  const promptRaw=demo.rawPrompt;
+  S.cfg.promptOn[a.id]=demo.config.prompt_capture;S.cfg.sampleRate=demo.config.prompt_sample_rate;S.cfg.redact=demo.config.redact;
+
+  hlLayers(['api','base'],['init','rcfg']);node(0);
+  P('$ AGENT_KEY=ak-live-**** python run_agent.py','g');
+  P(`[lnv-token] init(agent_key=${esc((S.reg?S.reg.key:a.key).slice(0,12))}****, host=${esc(location.origin)})`,'b');await sleep(480);
+  P(`[lnv-token] Key 鉴权通过 → agent_id=${a.id}, owner=${a.owner}`,'w');
+  P(`[lnv-token] 拉取远程配置：prompt_capture=${S.cfg.promptOn[a.id]?'on':'off'}, prompt_sample_rate=${S.cfg.sampleRate}%, redact=[${Object.keys(S.cfg.redact).filter(k=>S.cfg.redact[k]).join(',')}]`);
+  P('[lnv-token] 已挂载自动埋点：openai, anthropic, langchain');await sleep(600);
+
+  hlLayers(['api','auto'],['observe','tag','openai']);sn.textContent='① 自动埋点捕获';
+  P(`[app] @observe(scenario="${scen}") → run(task#4821, user=u10231)`);
+  let ev={type:'generation',name:g.name,model,input:promptRaw,output:'（模型回复…）',usage:{input:g.inTok,output:g.outTok,total:g.inTok+g.outTok},latency_ms:g.dur,start_time:new Date().toISOString()};
+  pl.innerHTML=renderPayload(ev,{add:Object.keys(ev)});await sleep(850);
+  P(`[openai] chat.completions.create(model=${model}) → 200 OK · ${fmtMs(g.dur)}`);
+  P(`[app] ✔ 业务调用已返回，总耗时 ${fmtMs(tr.latency)}（上报异步进行，不阻塞业务）`,'w');node(1);await sleep(650);
+
+  hlLayers(['pipe'],['label']);sn.textContent='② 标签注入';
+  ev={trace_id:tr.id,...ev,'metadata':{agent_id:a.id,owner:a.owner,org:a.org,scenario:scen,user_id:'u10231',session_id:tr.session,sdk:'lnv-token-sdk/1.0.3'}};
+  pl.innerHTML=renderPayload(ev,{add:['trace_id','metadata','agent_id','owner','org','scenario','user_id','session_id','sdk']});
+  P('[pipeline] 标签注入：agent_id / owner / org 来自 Key（只读），scenario / user_id 来自 @observe + tag');await sleep(920);
+
+  hlLayers(['pipe'],['redact']);sn.textContent='③ 脱敏';
+  const on=S.cfg.promptOn[a.id];
+  ev.input=on?redactText(promptRaw):'[未采集] Prompt 采集关闭，仅保留用量';
+  ev.output=on?'（模型回复 · 已脱敏）':'[未采集]';
+  pl.innerHTML=renderPayload(ev,{chg:['input','output']});
+  P(on?`[pipeline] 脱敏：命中规则 → ${esc(ev.input)}`:'[pipeline] Prompt 采集关闭：丢弃 input / output 内容');await sleep(920);
+
+  hlLayers(['pipe'],['sample','ctx']);sn.textContent='④ 采样 & 上下文传播';
+  const keep=on&&!String(tr.prompt).startsWith('[采样丢弃]');
+  if(on&&!keep){ev.input='[采样丢弃]';ev.output='[采样丢弃]'}
+  ev.sampling={prompt_kept:keep,usage_kept:true,rate:S.cfg.sampleRate/100};
+  ev.parent_span_id='sp_'+hex(r,8);
+  pl.innerHTML=renderPayload(ev,{add:['sampling','prompt_kept','usage_kept','rate','parent_span_id'],chg:on&&!keep?['input','output']:[]});
+  P(`[pipeline] 采样：Prompt 内容${keep?'保留':'不保留'}（采样率 ${S.cfg.sampleRate}%），Token 用量 100% 保留`);
+  P(`[pipeline] 上下文传播：traceparent=00-${tr.id.slice(3)}…-01`);await sleep(920);
+
+  hlLayers(['exp'],['batch']);node(2);sn.textContent='⑤ 导出';
+  P('[exporter] 进入本地缓冲队列，异步批量 (batch=1, flush_interval=2s)');await sleep(650);
+  if(S.failSim){
+    hlLayers(['exp'],['buffer','retry']);
+    nodes[2].className='fnode warn';nodes[3].className='fnode bad';conduits[2].className='fconduit bad';
+    for(const [i,w] of [[1,1],[2,2],[3,4]]){P(`[exporter] POST https://token-collector.internal/v1/traces → 503 Service Unavailable，第 ${i} 次重试，${w}s 后…`,'r');await sleep(750)}
+    P('[exporter] 事件保留在本地缓冲（磁盘 spill 已启用），业务进程不受影响','y');await sleep(550);
+    P('[collector] 网关恢复，开始高速补传','g');await sleep(450);
+    P('[exporter] 补传缓冲事件 1 条 → 202 Accepted','w');
+    nodes[2].className='fnode ok';
+  }
+  hlLayers(['exp'],['otlp']);node(3);
+  P(`[exporter] POST ${esc(location.origin)}/api/public/ingestion · ${demo.events} events → 207 Multi-Status (${demo.result.successes} ok / ${demo.result.errors.length} err)`);await sleep(550);
+  P('[collector] Key 鉴权 ✓ · 补齐标签 ✓ · 服务端脱敏 / 采样复核 ✓','b');await sleep(650);
+  node(4);P(`[storage] trace ${tr.id} → SQLite lf_traces / lf_obs (+${tr.spans.length-1} observations)`,'b');await sleep(650);
+  node(5);P(`[analytics] 聚合：agent=${a.id} · model=${model} · scenario=${scen} · day=${dlab(NOW)}`,'b');await sleep(550);
+  node(6);P('[portal] 首条 Trace 已可见 ✔','w');await sleep(300);
+  nodes[6].className='fnode ok';conduits.forEach(c=>c.className='fconduit ok');hlLayers([],[]);
+
+  await loadData().catch(()=>{});
+  if(!TRACES.some(t=>t.id===tr.id))TRACES.unshift({...tr,isNew:true});
+  S.ran={agent:a.id,trace:tr.id,failed:S.failSim,promptOn:on};
+  S.running=false;btn.disabled=false;btn.textContent='▶ 再运行一次';
+  renderNav();updateSysPill();showResult(b,S.ran);
+  document.querySelectorAll('.step[data-step="4"]').forEach(s=>s.classList.add('done'));
+}
+function showResult(b,ran){
+  const tr=TRACES.find(t=>t.id===ran.trace);if(!tr)return;
+  b.querySelector('#result').innerHTML=`<div class="success anim-in"><div style="font-size:26px">🎉</div><div style="flex:1"><b>接入验收通过：门户已收到首条 Trace</b>
+  <div class="muted mono" style="font-size:12.5px">${tr.id} · ${fmtNum(tr.inTok)} 输入 / ${fmtNum(tr.outTok)} 输出 Token · ${fmtMs(tr.latency)}</div></div>
+  <button class="btn" id="vTrace">查看链路回放</button><button class="btn pri" id="vCalls">在调用明细中查看 →</button></div>
+  <ul class="checklist" style="margin-top:12px;display:grid;grid-template-columns:1fr 1fr">
+   <li><span class="ck y">✓</span>Key 鉴权通过，Agent / Owner 归属正确</li>
+   <li><span class="ck y">✓</span>必填标签齐全：scenario、user_id</li>
+   <li><span class="ck y">✓</span>Token 用量已上报（输入 / 输出 / 合计）</li>
+   <li><span class="ck y">✓</span>Trace 链路完整（${tr.spans.length} 个 Span）</li>
+   <li><span class="ck y">✓</span>Key 未出现在代码中（环境变量）</li>
+   <li><span class="ck y">✓</span>${ran.failed?'网关故障期间业务无感，恢复后已补传':'异步上报，业务调用无额外耗时'}</li>
+  </ul>`;
+  b.querySelector('#vTrace').onclick=()=>openTrace(tr.id);
+  b.querySelector('#vCalls').onclick=()=>{S.detail={agent:tr.agent,model:'all',status:'all',q:'',page:0,sort:'time'};go('calls')};
+}
+
+/* ============================================================
+ * 页面 2：我的用量（Owner 视图）
+ * ============================================================ */
+function renderUsage(c){
+  const va=visibleAgents();
+  const ids=S.ownerAgent==='all'?va.map(a=>a.id):[S.ownerAgent];
+  const A=agg(ids,S.range),Prev=aggPrev(ids,S.range);
+  const dates=DATES.slice(DAYS-S.range);
+  const peakDay=Math.max(...A.daily.map(d=>d.tok));
+  const delta=Prev>0?(A.tok-Prev)/Prev*100:0;
+  const sp=spikesOf(A.daily.map(d=>d.tok));
+  c.innerHTML=`<div class="toolbar anim-in">
+    <div class="chips">${[{id:'all',name:S.role==='admin'?'全部 Agent':'我的全部 Agent（'+va.length+'）'},...va].map(a=>`<button class="chip ${S.ownerAgent===a.id?'on':''}" data-ag="${a.id}">${esc(a.name)}${a.isNew?' <span class="pill ok">新</span>':''}</button>`).join('')}</div>
+    <div class="sp" style="flex:1"></div>
+    <div class="seg">${[7,30].map(n=>`<button data-r="${n}" class="${S.range===n?'on':''}">近 ${n} 天</button>`).join('')}</div>
+  </div>
+  <div class="grid g5">
+    ${kpiCard(`近 ${S.range} 天消耗`,animVal(A.tok,'tok'),`<span class="${delta>=0?'up':'down'}">${delta>=0?'▲':'▼'} ${Math.abs(delta).toFixed(1)}%</span> ${S.range===30?'后 15 天较前 15 天':'较前 7 天'}`,'tok',20)}
+    ${kpiCard('日均消耗',animVal(A.tok/S.range,'tok'),`峰值日 ${fmtTok(peakDay)}`,'avg',60)}
+    ${kpiCard('TPM 峰值',animVal(peakDay/1440*6.4,'tok'),`每分钟 Token · 估算`,'tpm',100)}
+    ${kpiCard('调用次数',animVal(A.calls,'tok'),`平均 ${fmtNum(A.tok/Math.max(1,A.calls))} Token / 次`,'calls',140)}
+    ${kpiCard('输入 : 输出',`${animVal(A.in/Math.max(1,A.out),'dec')}<small>: 1</small>`,`输入 ${fmtTok(A.in)} · 输出 ${fmtTok(A.out)}`,'ratio',180)}
+  </div>
+  <div class="card anim-in" style="margin-top:16px;--d:120ms"><div class="card-h"><div><h3>按日趋势</h3><div class="desc" style="margin:0">总 Token 消耗；橙色雷达标记为用量突增（较前 7 日均值 ×1.6 以上）</div></div><div class="sp"></div>
+    ${sp.length?`<span class="pill warn">⚠ ${sp.length} 次突增</span>`:'<span class="pill ok">✓ 运行平稳</span>'}</div>
+    <div class="chart" id="trend"></div></div>
+  <div class="grid g3" style="margin-top:16px">
+    <div class="card anim-in" style="--d:160ms"><h3>按模型</h3><div class="desc">悬停切片查看模型 Token 占比</div><div id="uModelDonut"></div></div>
+    <div class="card anim-in" style="--d:200ms"><h3>按场景</h3><div class="desc">来自 @observe(scenario)</div>${barList(foldOther(ranked(A.byScen)),A.tok)}</div>
+    <div class="card anim-in" style="--d:240ms"><h3>按调用方</h3><div class="desc">来自 tag / 渠道标签</div>${barList(foldOther(ranked(A.byCaller)),A.tok)}</div>
+  </div>
+  <div class="card anim-in" style="margin-top:16px;--d:260ms"><div class="card-h"><div><h3>按 Agent 汇总</h3><div class="desc" style="margin:0">点击行查看该 Agent 的调用明细</div></div></div>
+   <div class="tbl-wrap"><table><thead><tr><th>Agent</th><th>组织</th><th>接入方式</th><th class="num">Token</th><th class="num">占比</th><th class="num">调用次数</th><th class="num">日均</th><th>趋势（近 ${S.range} 天）</th></tr></thead><tbody>
+   ${ids.map(id=>{const a=AG[id];const x=agg([id],S.range);return `<tr class="click" data-goag="${id}"><td><b>${esc(a.name)}</b></td><td>${esc(a.org)}</td><td>${modePill(a.mode)}</td><td class="num"><b>${fmtTok(x.tok)}</b></td><td class="num">${(x.tok/Math.max(1,A.tok)*100).toFixed(1)}%</td><td class="num">${fmtNum(x.calls)}</td><td class="num">${fmtTok(x.tok/S.range)}</td><td>${spark(x.daily.map(d=>d.tok))}</td></tr>`}).join('')}
+   </tbody></table></div></div>
+  ${taskRankCard(ids)}${llmPerfCard(ids)}`;
+  c.querySelectorAll('[data-ag]').forEach(x=>x.onclick=()=>{S.ownerAgent=x.dataset.ag;renderUsage(c);animateCounters(c)});
+  c.querySelectorAll('[data-r]').forEach(x=>x.onclick=()=>{S.range=+x.dataset.r;renderUsage(c);animateCounters(c)});
+  c.querySelectorAll('[data-goag]').forEach(x=>x.onclick=()=>{S.detail={agent:x.dataset.goag,model:'all',status:'all',q:'',page:0,sort:'time'};go('calls')});
+  lineChart(c.querySelector('#trend'),A.daily,dates);
+  donutChart(c.querySelector('#uModelDonut'),ranked(A.byModel,modelColor),A.tok);
+}
+function aggPrev(ids,range){if(range*2>DAYS){let a=0,b=0;const h=Math.floor(DAYS/2);ids.forEach(id=>{for(let i=0;i<DAYS;i++)(i<h?a+=DAILY[id][i].tok:b+=DAILY[id][i].tok)});return b>0&&a>0?(a+b)*a/b:0}let s=0;ids.forEach(id=>{for(let i=DAYS-2*range;i<DAYS-range;i++)s+=DAILY[id][i].tok});return s}
+function modePill(m){return m==='A'?'<span class="pill blue">A 自动埋点</span>':'<span class="pill">B 手动上报</span>'}
+
+/* ============================================================
+ * 页面 3：调用明细 & 链路回放
+ * ============================================================ */
+function renderCalls(c){
+  const va=visibleAgents();const vids=new Set(va.map(a=>a.id));
+  const D=S.detail;if(D.agent!=='all'&&!vids.has(D.agent))D.agent='all';
+  let rows=TRACES.filter(t=>vids.has(t.agent)&&(D.agent==='all'||t.agent===D.agent)&&(D.model==='all'||t.model===D.model)&&(D.status==='all'||t.status===D.status)&&(!D.q||t.id.includes(D.q)||t.user.includes(D.q)));
+  rows=rows.slice().sort((a,b)=>D.sort==='tok'?(b.inTok+b.outTok)-(a.inTok+a.outTok):D.sort==='lat'?b.latency-a.latency:D.sort==='ttft'?(b.ttft||0)-(a.ttft||0):b.ts-a.ts);
+  const PER=15,pages=Math.max(1,Math.ceil(rows.length/PER));if(D.page>=pages)D.page=0;
+  const tok=rows.reduce((s,t)=>s+t.inTok+t.outTok,0),err=rows.filter(t=>t.status==='error').length;
+  const lat=rows.map(t=>t.latency).sort((a,b)=>a-b);const p95=lat.length?lat[Math.floor(lat.length*.95)]:0;
+  c.innerHTML=`<div class="grid g4">
+    ${kpiCard('调用数（近 48 小时）',animVal(rows.length,'num'),'Trace 级','calls',20)}
+    ${kpiCard('Token 合计',animVal(tok,'tok'),`平均 ${fmtNum(tok/Math.max(1,rows.length))} / 次`,'tok',60)}
+    ${kpiCard('P95 耗时',animVal(p95,'ms'),'端到端（含工具与子 Agent）','lat',100)}
+    ${kpiCard('失败率',`${animVal(err/Math.max(1,rows.length)*100,'dec')}<small>%</small>`,`${err} 次失败（429 / 超时）`,'err',140)}
+  </div>
+  <div class="card anim-in" style="margin-top:16px;--d:140ms">
+   <div class="toolbar">
+    <select id="fA"><option value="all">全部 Agent</option>${va.map(a=>`<option value="${a.id}" ${D.agent===a.id?'selected':''}>${esc(a.name)}</option>`).join('')}</select>
+    <select id="fM"><option value="all">全部模型</option>${Object.keys(MODELS).map(k=>`<option value="${k}" ${D.model===k?'selected':''}>${MODELS[k].name}</option>`).join('')}</select>
+    <select id="fS"><option value="all">全部状态</option><option value="ok" ${D.status==='ok'?'selected':''}>成功</option><option value="error" ${D.status==='error'?'selected':''}>失败</option></select>
+    <input id="fQ" placeholder="搜索 Trace ID / 用户 ID" value="${esc(D.q)}" style="width:220px">
+    <div style="flex:1"></div><span class="muted" style="font-size:12.5px">排序</span>
+    <div class="seg">${[['time','时间'],['tok','Token'],['lat','耗时'],['ttft','TTFT']].map(([k,n])=>`<button data-so="${k}" class="${D.sort===k?'on':''}">${n}</button>`).join('')}</div>
+    <button class="btn" id="csv">⬇ 导出 CSV</button>
+   </div>
+   <div class="tbl-wrap"><table><thead><tr><th>时间</th><th>Trace ID</th><th>Agent</th><th>场景</th><th>模型</th><th>用户</th><th class="num">输入</th><th class="num">输出</th><th class="num">合计</th><th class="num">Task</th><th class="num">TTFT</th><th class="num">耗时</th><th>状态</th></tr></thead><tbody>
+   ${rows.slice(D.page*PER,(D.page+1)*PER).map(t=>`<tr class="click ${t.isNew?'new':''}" data-tr="${t.id}"><td class="mono">${fmtTime(t.ts)}</td><td class="mono">${t.id}${t.isNew?' <span class="pill ok">新接入</span>':''}${t.spans.some(s=>s.cross&&!s.skipped)?' <span class="pill blue" title="链路跨多个 Agent">跨 Agent</span>':''}</td><td>${esc(AG[t.agent].name)}</td><td>${esc(t.scenario)}</td><td><span class="sw" style="background:${MODELS[t.model].c};color:${MODELS[t.model].c}"></span>${MODELS[t.model].name}</td><td class="mono">${t.user}</td><td class="num">${fmtNum(t.inTok)}</td><td class="num">${fmtNum(t.outTok)}</td><td class="num"><b>${fmtNum(t.inTok+t.outTok)}</b></td><td class="num">${t.tasks}</td><td class="num">${t.ttft?fmtMs(t.ttft):'—'}</td><td class="num">${fmtMs(t.latency)}</td><td>${t.status==='ok'?'<span class="pill ok">✓ 成功</span>':'<span class="pill err">✕ 失败</span>'}</td></tr>`).join('')||'<tr><td colspan="13" class="muted" style="text-align:center;padding:30px">没有匹配的调用</td></tr>'}
+   </tbody></table></div>
+   <div class="pager">共 ${rows.length} 条 · 第 ${D.page+1}/${pages} 页 <button class="btn sm" id="prev" ${D.page?'':'disabled'}>上一页</button><button class="btn sm" id="nextp" ${D.page<pages-1?'':'disabled'}>下一页</button></div>
+  </div>`;
+  const upd=()=>{D.page=0;renderCalls(c)};
+  c.querySelector('#fA').onchange=e=>{D.agent=e.target.value;upd()};
+  c.querySelector('#fM').onchange=e=>{D.model=e.target.value;upd()};
+  c.querySelector('#fS').onchange=e=>{D.status=e.target.value;upd()};
+  c.querySelector('#fQ').onchange=e=>{D.q=e.target.value.trim();upd()};
+  c.querySelectorAll('[data-so]').forEach(b=>b.onclick=()=>{D.sort=b.dataset.so;upd()});
+  c.querySelector('#prev').onclick=()=>{D.page--;renderCalls(c)};
+  c.querySelector('#nextp').onclick=()=>{D.page++;renderCalls(c)};
+  c.querySelectorAll('[data-tr]').forEach(x=>x.onclick=()=>openTrace(x.dataset.tr));
+  c.querySelector('#csv').onclick=()=>downloadCSV('token_calls.csv',[['时间','Trace ID','Agent','Owner','场景','模型','用户','输入Token','输出Token','合计Token','耗时ms','状态'],
+    ...rows.map(t=>[fmtTime(t.ts),t.id,AG[t.agent].name,AG[t.agent].owner,t.scenario,MODELS[t.model].name,t.user,t.inTok,t.outTok,t.inTok+t.outTok,t.latency,t.status])]);
+}
+function downloadCSV(name,rows){
+  const csv='\ufeff'+rows.map(r=>r.map(v=>{v=String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  toast(`已导出 ${rows.length-1} 行 → ${name}`);
+}
+
+/* ---------- 链路详情：Task 节点 / 火焰图 / 光流拓扑图 / Span 详情 ---------- */
+const KIND={client:{n:'终端',c:'var(--ink3)',i:'📱'},gateway:{n:'网关',c:'#8e8e93',i:'🛡️'},agent:{n:'agent',c:'var(--s7)',i:'🤖'},task:{n:'task',c:'var(--s1)',i:'🧩'},
+  tool:{n:'tool',c:'var(--s3)',i:'🔧'},mcp:{n:'mcp',c:'var(--s6)',i:'🔌'},retriever:{n:'retriever',c:'var(--s4)',i:'🔎'},llm:{n:'llm',c:'var(--s2)',i:'✨'},engine:{n:'engine',c:'var(--s5)',i:'⚙️'}};
+const kBadge=k=>`<span class="kb" style="--kc:${KIND[k].c}">${KIND[k].n}</span>`;
+const sTok=s=>s.totIn+s.totOut;
+const fmtK=n=>n>=1e4?(n/1e3).toFixed(1)+'k':n>=1000?(n/1e3).toFixed(2)+'k':String(n);
+let TV={id:null,view:'list',flame:'time',filter:'all',sel:null,dtab:'basic'};
+function openTrace(id){
+  const t=TRACES.find(x=>x.id===id);if(!t)return;
+  const agentRoot=t.spans.find(s=>s.kind==='agent')||t.spans[0];
+  TV={id,view:'list',flame:'time',filter:'all',sel:(t.spans.find(s=>s.kind==='llm'&&s.err)||t.spans.slice().filter(s=>s.kind==='llm').sort((a,b)=>b.dur-a.dur)[0]||agentRoot).id,dtab:'basic'};
+  const a=AG[t.agent]||{name:t.agent};const dr=document.getElementById('drawer');
+  // 外部 SDK 上报的链路不一定有 task 节点：退化为 Agent 根节点的直接子节点
+  let tasks=t.spans.filter(s=>s.kind==='task'&&!s.skipped);
+  if(!tasks.length)tasks=t.spans.filter(s=>s.parent===agentRoot.id&&!s.skipped);
+  if(!tasks.length)tasks=[agentRoot];
+  const agentTotalDur=Math.max(1,agentRoot.dur);
+  const maxTD=Math.max(1,...tasks.map(s=>s.dur)),maxTT=Math.max(1,...tasks.map(sTok));
+  const topD=tasks.slice().sort((x,y)=>y.dur-x.dur)[0],topT=tasks.slice().sort((x,y)=>sTok(y)-sTok(x))[0];
+  const ses=TRACES.filter(x=>x.session===t.session);
+  dr.innerHTML=`<div class="dh"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:16px">链路详情 <span class="mono muted" style="font-size:13px;font-weight:400">${t.id}</span></div>
+   <div class="muted" style="font-size:12.5px">${esc(a.name)} · ${esc(t.scenario)} · ${fmtTime(t.ts)} · 会话 <a href="#" id="toSes" class="mono">${t.session}</a> 第 ${t.round}/${ses.length} 轮 · ${t.sdk}</div></div>
+   ${t.status==='ok'?'<span class="pill ok">✓ 成功</span>':'<span class="pill err">✕ 失败</span>'}<button class="btn sm" id="closeD">关闭 ✕</button></div>
+  <div class="db">
+   <div class="grid g6" style="gap:12px">
+    ${miniKpi('合计 Token',fmtNum(t.inTok+t.outTok))}${miniKpi('输入 / 输出',fmtNum(t.inTok)+'<small> / '+fmtNum(t.outTok)+'</small>')}
+    ${miniKpi('端到端耗时',fmtMs(t.latency))}${miniKpi('首 Token 耗时 TTFT',t.ttft?fmtMs(t.ttft):'—')}
+    ${miniKpi('Task 节点',tasks.length+'<small> 个</small>')}${miniKpi('LLM 调用',t.spans[0].llmN+'<small> 次</small>')}
+   </div>
+   <div class="card" style="margin-top:14px"><div class="card-h"><div><h3>Task 节点：耗时 & Token 用量</h3><div class="desc" style="margin:0">每个执行节点的时长与 Token 消耗（含其下所有 LLM 调用）；点击节点定位到对应 Span</div></div><div class="sp"></div>
+     <div class="legend"><span><span class="sw" style="background:var(--s1);color:var(--s1)"></span>耗时</span><span><span class="sw" style="background:var(--s2);color:var(--s2)"></span>Token</span></div></div>
+    <div class="tn-head"><div>Task 节点</div><div>耗时</div><div>Token（输入 / 输出）</div><div class="num">LLM</div></div>
+    ${tasks.map(s=>{const owner=AG[s.agent]||{name:s.agent};return `<div class="tn ${s.errIn?'err':''}" data-sel="${s.id}">
+      <div class="tn-name" style="padding-left:${s.agent!==t.agent?16:0}px">${s.agent!==t.agent?'<span class="pill blue" style="margin-right:6px">'+esc(owner.name)+'</span>':''}${esc(s.name)}${s.errIn?' <span class="pill err">!</span>':''}</div>
+      <div class="tn-bar"><div class="track"><div class="fill" style="width:${(s.dur/maxTD*100).toFixed(1)}%;background:linear-gradient(90deg,var(--s1),var(--accent-2))"></div></div><span>${fmtMs(s.dur)} <small>${(s.dur/agentTotalDur*100).toFixed(0)}%</small></span></div>
+      <div class="tn-bar"><div class="track"><div class="fill" style="width:${(sTok(s)/maxTT*100).toFixed(1)}%;background:linear-gradient(90deg,var(--s2),var(--s4))"></div></div><span>${sTok(s)?fmtNum(sTok(s))+' <small>'+fmtNum(s.totIn)+' / '+fmtNum(s.totOut)+'</small>':'<small>无 LLM 调用</small>'}</span></div>
+      <div class="num">${s.llmN||'—'}</div></div>`}).join('')}
+    <div class="note blue" style="margin-top:10px">⏱ 耗时最长：<b>${esc(topD.name)}</b>（${fmtMs(topD.dur)}，占 Agent 执行 ${(topD.dur/agentTotalDur*100).toFixed(0)}%）　·　🪙 Token 最多：<b>${esc(topT.name)}</b>（${fmtNum(sTok(topT))}，占本次 ${((sTok(topT))/Math.max(1,t.inTok+t.outTok)*100).toFixed(0)}%）</div>
+   </div>
+   <div class="grid trace-grid" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);margin-top:14px;align-items:start">
+    <div class="card"><div class="card-h"><div class="seg" id="viewSeg"><button data-v="list">调用列表</button><button data-v="flame">火焰图</button><button data-v="topo">拓扑图</button></div><div class="sp"></div><div id="viewOpt"></div></div>
+     <div id="viewBody"></div></div>
+    <div class="card" id="spanCard" style="position:sticky;top:76px"></div>
+   </div>
+  </div>`;
+  dr.querySelector('#closeD').onclick=closeDrawer;
+  dr.querySelector('#toSes').onclick=e=>{e.preventDefault();openSession(t.session)};
+  dr.querySelectorAll('.tn[data-sel]').forEach(x=>x.onclick=()=>{TV.sel=+x.dataset.sel;drawView(t);drawSpan(t)});
+  dr.querySelectorAll('#viewSeg button').forEach(b=>b.onclick=()=>{TV.view=b.dataset.v;drawView(t)});
+  drawView(t);drawSpan(t);
+  dr.scrollTop=0;dr.classList.add('show');document.getElementById('mask').classList.add('show');
+}
+function miniKpi(l,v){return `<div class="card kpi" style="padding:12px 14px"><div class="lab">${l}</div><div class="val" style="font-size:20px;margin:4px 0 0">${v}</div></div>`}
+function drawView(t){
+  const dr=document.getElementById('drawer');
+  dr.querySelectorAll('#viewSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===TV.view));
+  const opt=dr.querySelector('#viewOpt'),body=dr.querySelector('#viewBody');
+  const sel=id=>{TV.sel=id;drawView(t);drawSpan(t)};
+  if(TV.view==='list'){
+    const kinds=['all',...new Set(t.spans.map(s=>s.kind))];
+    opt.innerHTML=`<div class="chips">${kinds.map(k=>`<button class="chip sm ${TV.filter===k?'on':''}" data-f="${k}">${k==='all'?'全部':KIND[k].n}</button>`).join('')}</div>`;
+    const total=t.latency;
+    body.innerHTML=`<div class="sl-head"><div>Span</div><div>时间轴</div><div class="num">耗时</div><div class="num">Token</div></div>
+     ${t.spans.map(s=>`<div class="sl ${TV.sel===s.id?'sel':''} ${TV.filter!=='all'&&TV.filter!==s.kind?'dim':''} ${s.skipped?'dim':''}" data-s="${s.id}">
+      <div class="sl-name" style="padding-left:${s.depth*14}px">${kBadge(s.kind)}<span>${esc(s.name)}</span>${s.err?'<span class="pill err" title="'+esc(s.err)+'">!</span>':''}</div>
+      <div class="wtrack"><div class="wbar" style="left:${(s.start/total*100).toFixed(2)}%;width:${(s.dur/total*100).toFixed(2)}%;background:${s.err?'var(--red)':KIND[s.kind].c}"></div></div>
+      <div class="num">${fmtMs(s.dur)}</div>
+      <div class="num">${sTok(s)?(s.kind==='llm'?'<b>'+fmtK(sTok(s))+'</b>':fmtK(sTok(s))):'<span class="muted">—</span>'}</div></div>`).join('')}
+     <div class="muted" style="font-size:12px;margin-top:8px">Token 列：llm 为本次调用用量（加粗），其他节点为其下所有 LLM 调用累计</div>`;
+    opt.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{TV.filter=b.dataset.f;drawView(t)});
+    body.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>sel(+x.dataset.s));
+  }else if(TV.view==='flame'){
+    opt.innerHTML=`<div class="seg"><button data-fm="time" class="${TV.flame==='time'?'on':''}">宽度 = 耗时</button><button data-fm="token" class="${TV.flame==='token'?'on':''}">宽度 = Token</button></div>`;
+    const W=body.clientWidth||640,RH=27;const boxes=[];
+    if(TV.flame==='time'){const sc=W/t.latency;t.spans.forEach(s=>boxes.push({s,x:s.start*sc,w:s.dur*sc,y:s.depth}))}
+    else{const total=sTok(t.spans[0])||1;const sc=W/total;
+      const kids=p=>t.spans.filter(s=>s.parent===p.id&&!s.skipped);
+      const lay=(s,x)=>{const w=sTok(s)*sc;if(w<=0)return;boxes.push({s,x,w,y:s.depth});let cx=x;kids(s).forEach(k=>{lay(k,cx);cx+=sTok(k)*sc})};lay(t.spans[0],0);}
+    const depth=Math.max(...t.spans.map(s=>s.depth))+1;
+    body.innerHTML=`<div class="flame" style="height:${depth*RH+4}px">${boxes.map(b=>{const s=b.s;const v=TV.flame==='time'?fmtMs(s.dur):fmtK(sTok(s))+' tok';
+      return `<div class="fb ${TV.sel===s.id?'sel':''} ${s.err?'err':''}" data-s="${s.id}" style="left:${b.x}px;width:${Math.max(2,b.w-1)}px;top:${b.y*RH}px;--kc:${KIND[s.kind].c}" title="${esc(s.name)}　耗时 ${fmtMs(s.dur)}　Token ${fmtNum(sTok(s))}">${b.w>70?`<span>${esc(s.name)}</span><em>${v}</em>`:''}</div>`}).join('')}</div>
+     <div class="muted" style="font-size:12px;margin-top:8px">${TV.flame==='time'?'横轴为时间，定位耗时热点；切换为「宽度 = Token」可看出 Token 消耗集中在哪些节点':'每个块宽度 = 其累计 Token 占比；无 LLM 调用的节点（工具、检索等）不消耗 Token，因此不显示'}</div>
+     <div class="legend" style="margin-top:6px">${[...new Set(t.spans.map(s=>s.kind))].map(k=>`<span><span class="sw" style="background:${KIND[k].c};color:${KIND[k].c}"></span>${KIND[k].n}</span>`).join('')}</div>`;
+    opt.querySelectorAll('[data-fm]').forEach(b=>b.onclick=()=>{TV.flame=b.dataset.fm;drawView(t)});
+    body.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>sel(+x.dataset.s));
+  }else{
+    opt.innerHTML=`<span class="muted" style="font-size:12px">动态光流拓扑：连线粗细与流动光点代表 Token 流量；点击任意节点检查详情</span>`;
+    const nodes=t.spans.filter(s=>s.kind!=='engine'&&!s.skipped);const kids=p=>nodes.filter(s=>s.parent===p.id);
+    const NW=180,NH=60,CX=212,RY=72;let row=0;const pos={};
+    const place=s=>{const ks=kids(s);if(!ks.length){pos[s.id]={x:s.depth*CX,y:row*RY};row++}else{ks.forEach(place);const ys=ks.map(k=>pos[k.id].y);pos[s.id]={x:s.depth*CX,y:(Math.min(...ys)+Math.max(...ys))/2}}};
+    place(t.spans[0]);
+    const W=Math.max(...Object.values(pos).map(p=>p.x))+NW+12,H=row*RY;const maxT=Math.max(1,...nodes.filter(s=>s.parent!==null).map(sTok));
+    let edges='';nodes.forEach(s=>{if(s.parent===null)return;const p=pos[s.parent],c=pos[s.id];if(!p)return;const x1=p.x+NW,y1=p.y+NH/2,x2=c.x,y2=c.y+NH/2;
+      const d=`M${x1},${y1} C${x1+16},${y1} ${x2-16},${y2} ${x2},${y2}`;
+      const tok=sTok(s),sw=tok?(1.5+3.8*tok/maxT).toFixed(1):1.2;
+      edges+=`<path d="${d}" fill="none" class="${tok?'e1':'e0'}" stroke-width="${sw}"/>`;
+      if(tok)edges+=`<path d="${d}" fill="none" class="e-flow" stroke-width="${Math.max(1.6,sw*0.55).toFixed(1)}"/>`;
+    });
+    body.innerHTML=`<div class="topo-wrap"><div class="topo" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}" style="position:absolute;left:0;top:0">${edges}</svg>
+     ${nodes.map(s=>`<div class="tp ${TV.sel===s.id?'sel':''} ${s.err?'err':''}" data-s="${s.id}" style="left:${pos[s.id].x}px;top:${pos[s.id].y}px;width:${NW}px;height:${NH}px;--kc:${KIND[s.kind].c}">
+       <div class="tp-n">${KIND[s.kind].i} ${esc(s.name)}</div><div class="tp-m"><span>⏱ ${fmtMs(s.dur)}</span><span>${sTok(s)?'🪙 '+fmtK(sTok(s)):'<span class="muted">🪙 —</span>'}</span></div></div>`).join('')}
+     </div></div>`;
+    body.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>sel(+x.dataset.s));
+  }
+}
+function traceLogs(t){
+  const L=[];const base=t.ts.getTime();
+  t.spans.forEach(s=>{if(s.skipped)return;const ts=new Date(base+s.start);const sp='sp_'+(t.id.slice(3,9)+s.id.toString(16)).padEnd(8,'0');
+    if(s.kind==='task')L.push({ts,lv:'INFO',s,msg:`[${AG[s.agent].id}] task start name="${s.name}" trace_id=${t.id} span_id=${sp}`});
+    if(s.kind==='llm'){L.push({ts,lv:'INFO',s,msg:`llm_request model=${s.model} engine="${s.engine}" input_tokens=${s.inTok} trace_id=${t.id}`});
+      if(s.err)L.push({ts:new Date(base+s.start+s.dur),lv:'ERROR',s,msg:`llm_request failed: ${s.err} model=${s.model} retry=3 trace_id=${t.id}`});
+      else L.push({ts:new Date(base+s.start+s.dur),lv:'INFO',s,msg:`llm_response output_tokens=${s.outTok} ttft_ms=${s.ttft} tpot_ms=${s.tpot} trace_id=${t.id}`});}
+    if(s.kind==='mcp')L.push({ts,lv:s.dur>700?'WARN':'INFO',s,msg:`mcp call tool="${s.name.replace('MCP · ','')}" latency_ms=${s.dur}${s.dur>700?' (slow)':''} trace_id=${t.id}`});
+    if(s.kind==='gateway')L.push({ts,lv:'INFO',s,msg:`gateway route=/v1/agent/invoke upstream=${t.agent} trace_id=${t.id}`});
+  });
+  return L.sort((a,b)=>a.ts-b.ts);
+}
+function drawSpan(t){
+  const s=t.spans[TV.sel];const sa=AG[s.agent];const el=document.getElementById('spanCard');const on=S.cfg.promptOn[s.agent];
+  const tabs=[['basic','基本信息'],['io','输入输出'],['events','Events'],['logs','关联日志'],['metric','关联指标']];
+  let body='';
+  if(TV.dtab==='basic'){
+    const kv={'类型':KIND[s.kind].n,'名称':s.name,'所属 Agent':sa.name,'owner':sa.owner,'开始偏移':'+'+fmtMs(s.start),'耗时':fmtMs(s.dur)+'（占链路 '+(s.dur/t.latency*100).toFixed(1)+'%）'};
+    if(s.kind==='llm'){Object.assign(kv,{'model':MODELS[s.model].name,'推理引擎':s.engine,'usage.input':fmtNum(s.inTok),'usage.output':fmtNum(s.outTok),'usage.total':fmtNum(s.inTok+s.outTok),'TTFT 首 Token':s.ttft?fmtMs(s.ttft):'—','TPOT 每 Token':s.err?'—':s.tpot+' ms','输出速率':s.err?'—':Math.round(1000/s.tpot)+' token/s'})}
+    else if(sTok(s)){Object.assign(kv,{'累计 Token':fmtNum(sTok(s)),'累计输入 / 输出':fmtNum(s.totIn)+' / '+fmtNum(s.totOut),'下属 LLM 调用':s.llmN+' 次','Token 占本次':(sTok(s)/Math.max(1,t.inTok+t.outTok)*100).toFixed(1)+'%'})}
+    else kv['Token']='不涉及 LLM 调用';
+    Object.assign(kv,{'scenario':t.scenario,'user_id':t.user,'session_id':t.session,'trace_id':t.id});
+    if(s.err)kv['状态']='✕ '+s.err;
+    body=`<div class="kv">${Object.entries(kv).map(([k,v])=>`<div class="mono">${k}</div><div>${esc(v)}</div>`).join('')}</div>`;
+  }else if(TV.dtab==='io'){
+    if(s.kind!=='llm')body=`<div class="muted">该 Span 为 ${KIND[s.kind].n} 类型。${s.kind==='mcp'||s.kind==='tool'||s.kind==='retriever'?'<br><br><div class="mono io">input: {"query": "…"}\noutput: {"status": "ok", "items": 5}</div>':'请选择 llm 类型的 Span 查看模型输入输出。'}</div>`;
+    else if(!on)body=`<div class="lockpage" style="padding:30px 10px"><div style="font-size:28px">🔒</div>该 Agent 未开启 Prompt 采集<br><span style="font-size:12px">仅保留 Token 用量、耗时、模型等元数据<br>可在「平台管理 · SDK 远程配置」中按 Agent 开启</span></div>`;
+    else body=`<div class="note blue" style="margin-bottom:8px">已开启 · 已脱敏 · 采样率 ${S.cfg.sampleRate}%</div>
+      <div class="muted" style="font-size:12px">Input · ${fmtNum(s.inTok)} tokens</div><div class="mono io">[system] 你是${esc(sa.name)}，当前步骤：${esc(s.label||'')}\n[user] ${esc(redactText(t.prompt))}</div>
+      <div class="muted" style="font-size:12px;margin-top:8px">Output · ${fmtNum(s.outTok)} tokens</div><div class="mono io">${s.err?'（调用失败，无输出）':esc(OUTS[s.label]||'…')}</div>`;
+  }else if(TV.dtab==='events'){
+    body=s.err?`<div class="pill err" style="margin-bottom:8px">exception</div><pre class="code" style="font-size:11.5px;white-space:pre-wrap;background:var(--code-bg);border-radius:10px;border:1px solid var(--sep)">${esc(`${s.err.startsWith('429')?'openai.RateLimitError':'httpx.ReadTimeout'}: ${s.err}
+  File "lnv_token/instrument/openai.py", line 212, in _wrap_create
+    resp = await wrapped(*args, **kwargs)
+  File "openai/_base_client.py", line 1634, in _request
+    raise self._make_status_error_from_response(err.response)
+model=${s.model}  engine=${s.engine}  attempt=3/3`)}</pre>`
+      :`<div class="kv"><div class="mono">${fmtMs(s.start)}</div><div>span.start</div>${s.kind==='llm'&&s.ttft?`<div class="mono">${fmtMs(s.start+s.ttft)}</div><div>first_token（TTFT ${fmtMs(s.ttft)}）</div>`:''}<div class="mono">${fmtMs(s.start+s.dur)}</div><div>span.end</div></div><div class="muted" style="margin-top:10px">无异常事件</div>`;
+  }else if(TV.dtab==='logs'){
+    const L=traceLogs(t);
+    body=`<div class="muted" style="font-size:12px;margin-bottom:6px">按 trace_id 关联的日志 ${L.length} 条，当前 Span 相关行已高亮</div><div class="logs">${L.map(l=>`<div class="lg ${l.s.id===s.id?'hl':''} ${l.lv}" data-s="${l.s.id}"><span class="mono">${String(l.ts.getHours()).padStart(2,'0')}:${String(l.ts.getMinutes()).padStart(2,'0')}:${String(l.ts.getSeconds()).padStart(2,'0')}.${String(l.ts.getMilliseconds()).padStart(3,'0')}</span><b>${l.lv}</b><span>${esc(l.msg)}</span></div>`).join('')}</div>`;
+  }else{
+    const m=s.model||t.model;
+    body=`<div class="muted" style="font-size:12px;margin-bottom:6px">${MODELS[m].name} 在该请求前后 30 分钟的指标，虚线 = 当前请求时刻</div>
+      <div class="chart" id="mChart1"></div><div class="chart" id="mChart2" style="margin-top:10px"></div>`;
+  }
+  el.innerHTML=`<div class="card-h"><div style="min-width:0"><h3>Span 详情</h3><div class="desc" style="margin:0">${kBadge(s.kind)} ${esc(s.name)}</div></div></div>
+   <div class="tabs">${tabs.map(([k,n])=>`<button data-dt="${k}" class="${TV.dtab===k?'on':''}">${n}</button>`).join('')}</div><div style="margin-top:12px">${body}</div>`;
+  el.querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>{TV.dtab=b.dataset.dt;drawSpan(t)});
+  el.querySelectorAll('.lg[data-s]').forEach(x=>x.onclick=()=>{TV.sel=+x.dataset.s;drawView(t);drawSpan(t)});
+  if(TV.dtab==='metric'){const r=rng(t.id.charCodeAt(4)*131+s.id);
+    const base1=420+r()*300,base2=1800+r()*1500;
+    const v1=[...Array(31)].map((_,i)=>Math.round(base1*(0.8+r()*0.4)*(Math.abs(i-15)<2&&s.err?2.6:1)));
+    const v2=[...Array(31)].map((_,i)=>Math.round(base2*(0.75+r()*0.5)));
+    miniLine(el.querySelector('#mChart1'),v1,'TTFT P99（ms）','var(--s1)');miniLine(el.querySelector('#mChart2'),v2,'Token 速率（token/s）','var(--s2)');}
+}
+function miniLine(el,v,title,color){
+  if(!el)return;
+  const W=el.clientWidth||320,H=116,P={l:46,r:10,t:20,b:18};const mx=niceMax(Math.max(...v)*1.12);
+  const x=i=>P.l+(W-P.l-P.r)*i/(v.length-1),y=val=>P.t+(H-P.t-P.b)*(1-val/mx);
+  const y0=y(0),pts=v.map((q,i)=>({x:x(i),y:y(q)}));
+  const lineD=smoothPath(pts,y0);
+  const areaD=`${lineD} L${pts[pts.length-1].x.toFixed(1)},${y0.toFixed(1)} L${pts[0].x.toFixed(1)},${y0.toFixed(1)} Z`;
+  const gid='ml_'+Math.random().toString(36).slice(2,8);
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}">
+   <defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity=".28"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+   <text x="${P.l}" y="12" font-size="11" font-weight="600" fill="var(--ink2)">${title}</text>
+   <line x1="${P.l}" x2="${W-P.r}" y1="${y0}" y2="${y0}" stroke="var(--axis)"/><line x1="${P.l}" x2="${W-P.r}" y1="${y(mx/2)}" y2="${y(mx/2)}" stroke="var(--grid)" stroke-dasharray="3 3"/>
+   <text x="${P.l-6}" y="${y(mx/2)+4}" font-size="10" fill="var(--ink3)" text-anchor="end">${fmtK(mx/2)}</text><text x="${P.l-6}" y="${y(mx)+4}" font-size="10" fill="var(--ink3)" text-anchor="end">${fmtK(mx)}</text>
+   <path d="${areaD}" fill="url(#${gid})"/><path d="${lineD}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round"/>
+   <line x1="${x(15)}" x2="${x(15)}" y1="${P.t}" y2="${y0}" stroke="var(--ink)" stroke-dasharray="4 3" opacity=".6"/>
+   <circle cx="${x(15)}" cy="${y(v[15])}" r="4" fill="${color}" stroke="#fff" stroke-width="1.5"/>
+   <text x="${P.l}" y="${H-4}" font-size="10" fill="var(--ink3)">-15 min</text><text x="${x(15)}" y="${H-4}" font-size="10" fill="var(--ink)" font-weight="600" text-anchor="middle">本次请求</text><text x="${W-P.r}" y="${H-4}" font-size="10" fill="var(--ink3)" text-anchor="end">+15 min</text></svg>`;
+}
+
+/* ---------- 会话详情 ---------- */
+function openSession(sid){
+  const list=TRACES.filter(t=>t.session===sid).sort((a,b)=>a.round-b.round);if(!list.length)return;
+  const f=list[0],a=AG[f.agent];const tok=list.reduce((s,t)=>s+t.inTok+t.outTok,0);const mx=Math.max(...list.map(t=>t.inTok+t.outTok));
+  const dur=list[list.length-1].ts-f.ts+list[list.length-1].latency;
+  const dr=document.getElementById('drawer');
+  dr.innerHTML=`<div class="dh"><div style="flex:1"><div style="font-weight:700;font-size:16px">会话详情 <span class="mono muted" style="font-size:13px;font-weight:400">${sid}</span></div>
+   <div class="muted" style="font-size:12.5px">${esc(a.name)} · 用户 ${f.user} · ${esc(f.scenario)} · ${esc(f.caller)}</div></div><button class="btn sm" id="closeD">关闭 ✕</button></div>
+  <div class="db"><div class="grid g4" style="gap:12px">${miniKpi('Total tokens',fmtNum(tok))}${miniKpi('对话轮数',list.length)}${miniKpi('调用链数',list.length)}${miniKpi('会话时长',fmtMs(dur))}</div>
+   <div class="card" style="margin-top:14px"><h3>每轮对话</h3><div class="desc">记录每轮的输入输出与 Token 消耗；单击调用链 ID 下钻到链路详情</div>
+   <div class="tbl-wrap"><table><thead><tr><th>轮次</th><th>开始时间</th><th>Input</th><th>Output</th><th>调用链 ID</th><th>模型</th><th class="num">耗时</th><th>Token</th></tr></thead><tbody>
+   ${list.map(t=>{const on=S.cfg.promptOn[t.agent];return `<tr><td><span class="pill blue">#${t.round}</span></td><td class="mono">${fmtTime(t.ts)}</td><td style="max-width:220px;overflow:hidden;text-overflow:ellipsis">${on?esc(redactText(t.prompt)):'<span class="muted">🔒 未采集</span>'}</td><td style="max-width:200px;overflow:hidden;text-overflow:ellipsis">${on?(t.status==='ok'?'（已脱敏输出）':'—'):'<span class="muted">🔒 未采集</span>'}</td>
+     <td><a href="#" class="mono" data-tr="${t.id}">${t.id}</a> ${t.status==='ok'?'':'<span class="pill err">失败</span>'}</td><td>${MODELS[t.model].name}</td><td class="num">${fmtMs(t.latency)}</td>
+     <td><div class="ib"><div class="ibt" style="width:120px"><div style="width:${((t.inTok+t.outTok)/mx*100).toFixed(1)}%;background:linear-gradient(90deg,var(--s2),var(--s4))"></div></div><span class="mono">${fmtNum(t.inTok+t.outTok)}</span></div></td></tr>`}).join('')}
+   </tbody></table></div>
+   <div class="note blue" style="margin-top:10px">多轮对话中输入 Token 通常随上下文累积而增长；若某一轮突然放大，可下钻查看是哪个 Task 节点导致。</div></div></div>`;
+  dr.querySelector('#closeD').onclick=closeDrawer;
+  dr.querySelectorAll('[data-tr]').forEach(x=>x.onclick=e=>{e.preventDefault();openTrace(x.dataset.tr)});
+  dr.scrollTop=0;dr.classList.add('show');document.getElementById('mask').classList.add('show');
+}
+function closeDrawer(){document.getElementById('drawer').classList.remove('show');document.getElementById('mask').classList.remove('show')}
+document.getElementById('mask').onclick=closeDrawer;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
+
+/* ============================================================
+ * Task 节点排行 / LLM 性能
+ * ============================================================ */
+const pct=(arr,p)=>{if(!arr.length)return 0;const a=arr.slice().sort((x,y)=>x-y);return a[Math.min(a.length-1,Math.floor(a.length*p))]};
+function taskRanking(ids){
+  const m={};
+  TRACES.filter(t=>ids.includes(t.agent)).forEach(t=>t.spans.forEach(s=>{if(s.kind!=='task'||s.skipped)return;const k=s.agent+'|'+s.name;
+    (m[k]=m[k]||{agent:s.agent,name:s.name,n:0,durs:[],tok:0,llm:0,err:0});const o=m[k];o.n++;o.durs.push(s.dur);o.tok+=sTok(s);o.llm+=s.llmN;if(s.errIn)o.err++}));
+  return Object.values(m).map(o=>({...o,avgD:o.durs.reduce((a,b)=>a+b,0)/o.n,p95:pct(o.durs,.95),avgT:o.tok/o.n})).sort((a,b)=>b.tok-a.tok);
+}
+function taskRankCard(ids){
+  const rows=taskRanking(ids);const totTok=rows.reduce((s,r)=>s+r.tok,0)||1;const mxD=Math.max(1,...rows.map(r=>r.avgD)),mxT=Math.max(1,...rows.map(r=>r.avgT));
+  return `<div class="card anim-in" style="margin-top:16px;--d:290ms"><div class="card-h"><div><h3>Task 节点排行：耗时 & Token</h3><div class="desc" style="margin:0">基于近 48 小时调用明细，按 Agent 的执行节点聚合；找出最耗时、最费 Token 的环节</div></div><div class="sp"></div>
+   <div class="legend"><span><span class="sw" style="background:var(--s1);color:var(--s1)"></span>平均耗时</span><span><span class="sw" style="background:var(--s2);color:var(--s2)"></span>平均 Token / 次</span></div></div>
+   <div class="tbl-wrap"><table><thead><tr><th>Agent</th><th>Task 节点</th><th class="num">执行次数</th><th style="width:22%">平均耗时</th><th class="num">P95 耗时</th><th style="width:22%">平均 Token / 次</th><th class="num">Token 占比</th><th class="num">失败</th></tr></thead><tbody>
+   ${rows.slice(0,14).map(r=>`<tr><td>${esc(AG[r.agent].name)}</td><td><b>${esc(r.name)}</b></td><td class="num">${fmtNum(r.n)}</td>
+     <td><div class="ib"><div class="ibt"><div style="width:${(r.avgD/mxD*100).toFixed(1)}%;background:linear-gradient(90deg,var(--s1),var(--accent-2))"></div></div><span>${fmtMs(Math.round(r.avgD))}</span></div></td><td class="num">${fmtMs(r.p95)}</td>
+     <td><div class="ib"><div class="ibt"><div style="width:${(r.avgT/mxT*100).toFixed(1)}%;background:linear-gradient(90deg,var(--s2),var(--s4))"></div></div><span>${r.avgT?fmtNum(r.avgT):'—'}</span></div></td>
+     <td class="num">${(r.tok/totTok*100).toFixed(1)}%</td><td class="num">${r.err?'<span class="pill err">'+r.err+'</span>':'—'}</td></tr>`).join('')}
+   </tbody></table></div></div>`;
+}
+function llmPerfCard(ids){
+  const m={};
+  TRACES.filter(t=>ids.includes(t.agent)).forEach(t=>t.spans.forEach(s=>{if(s.kind!=='llm'||s.skipped)return;(m[s.model]=m[s.model]||{n:0,err:0,durs:[],ttft:[],tpot:[],tok:0,out:0});const o=m[s.model];
+    o.n++;o.durs.push(s.dur);o.tok+=s.inTok+s.outTok;if(s.err)o.err++;else{o.ttft.push(s.ttft);o.tpot.push(s.tpot)}}));
+  const rows=Object.entries(m).sort((a,b)=>b[1].tok-a[1].tok);
+  return `<div class="card anim-in" style="margin-top:16px;--d:320ms"><div class="card-h"><div><h3>LLM 性能</h3><div class="desc" style="margin:0">按模型统计调用次数、耗时、首 Token 耗时（TTFT）、每 Token 耗时（TPOT）与错误率</div></div></div>
+   <div class="tbl-wrap"><table><thead><tr><th>模型</th><th>推理引擎</th><th class="num">调用次数</th><th class="num">平均耗时</th><th class="num">P99 耗时</th><th class="num">TTFT P50</th><th class="num">TTFT P99</th><th class="num">TPOT</th><th class="num">输出速率</th><th class="num">Token / 次</th><th class="num">错误率</th></tr></thead><tbody>
+   ${rows.map(([k,o])=>{const tp=o.tpot.reduce((a,b)=>a+b,0)/Math.max(1,o.tpot.length);const er=o.err/o.n*100;return `<tr><td><span class="sw" style="background:${MODELS[k].c};color:${MODELS[k].c}"></span>${MODELS[k].name}</td><td class="muted">${ENGINE(k)}</td><td class="num">${fmtNum(o.n)}</td>
+     <td class="num">${fmtMs(Math.round(o.durs.reduce((a,b)=>a+b,0)/o.n))}</td><td class="num">${fmtMs(pct(o.durs,.99))}</td><td class="num">${fmtMs(pct(o.ttft,.5))}</td><td class="num">${fmtMs(pct(o.ttft,.99))}</td>
+     <td class="num">${tp.toFixed(1)} ms</td><td class="num">${Math.round(1000/tp)} tok/s</td><td class="num">${fmtNum(o.tok/o.n)}</td><td class="num">${er>3?'<span class="pill err">'+er.toFixed(1)+'%</span>':er.toFixed(1)+'%'}</td></tr>`}).join('')}
+   </tbody></table></div></div>`;
+}
+
+/* ============================================================
+ * 页面：会话分析
+ * ============================================================ */
+function renderSessions(c){
+  const vids=new Set(visibleAgents().map(a=>a.id));const F=S.ses;
+  const map={};TRACES.filter(t=>vids.has(t.agent)).forEach(t=>{(map[t.session]=map[t.session]||[]).push(t)});
+  let rows=Object.entries(map).map(([sid,l])=>{l.sort((a,b)=>a.ts-b.ts);const last=l[l.length-1];return{sid,l,agent:l[0].agent,user:l[0].user,start:l[0].ts,rounds:l.length,
+    tok:l.reduce((s,t)=>s+t.inTok+t.outTok,0),dur:last.ts-l[0].ts+last.latency,err:l.filter(t=>t.status==='error').length}});
+  rows=rows.filter(r=>(F.agent==='all'||r.agent===F.agent)&&(!F.q||r.sid.includes(F.q)||r.user.includes(F.q))&&r.tok>=F.minTok);
+  rows.sort((a,b)=>F.sort==='tok'?b.tok-a.tok:F.sort==='rounds'?b.rounds-a.rounds:F.sort==='dur'?b.dur-a.dur:b.start-a.start);
+  const PER=15,pages=Math.max(1,Math.ceil(rows.length/PER));if(F.page>=pages)F.page=0;
+  const tot=rows.reduce((s,r)=>s+r.tok,0);
+  c.innerHTML=`<div class="grid g4">
+   ${kpiCard('会话数（近 48 小时）',animVal(rows.length,'num'),`多轮会话 ${rows.filter(r=>r.rounds>1).length} 个`,'ses',20)}
+   ${kpiCard('Token 合计',animVal(tot,'tok'),`平均 ${fmtNum(tot/Math.max(1,rows.length))} / 会话`,'tok',60)}
+   ${kpiCard('平均轮数',animVal(rows.reduce((s,r)=>s+r.rounds,0)/Math.max(1,rows.length),'dec'),`最多 ${Math.max(0,...rows.map(r=>r.rounds))} 轮`,'avg',100)}
+   ${kpiCard('活跃用户',animVal(new Set(rows.map(r=>r.user)).size,'num'),'按 user_id 去重','users',140)}</div>
+  <div class="card anim-in" style="margin-top:16px;--d:140ms"><div class="toolbar">
+   <select id="sA"><option value="all">全部 Agent</option>${[...vids].map(id=>`<option value="${id}" ${F.agent===id?'selected':''}>${esc(AG[id].name)}</option>`).join('')}</select>
+   <input id="sQ" placeholder="会话 ID / 用户 ID" value="${esc(F.q)}" style="width:200px">
+   <select id="sT"><option value="0">Token 不限</option>${[5000,10000,20000,40000].map(v=>`<option value="${v}" ${F.minTok===v?'selected':''}>Token ≥ ${fmtNum(v)}</option>`).join('')}</select>
+   <div style="flex:1"></div><span class="muted" style="font-size:12.5px">排序</span>
+   <div class="seg">${[['time','时间'],['tok','Token'],['rounds','轮数'],['dur','耗时']].map(([k,n])=>`<button data-so="${k}" class="${F.sort===k?'on':''}">${n}</button>`).join('')}</div></div>
+   <div class="tbl-wrap"><table><thead><tr><th>会话 ID</th><th>Agent</th><th>用户</th><th>开始时间</th><th class="num">轮数 / 调用链</th><th class="num">会话时长</th><th>Total tokens</th><th>状态</th></tr></thead><tbody>
+   ${rows.slice(F.page*PER,(F.page+1)*PER).map(r=>`<tr class="click" data-ses="${r.sid}"><td class="mono">${r.sid}</td><td>${esc(AG[r.agent].name)}</td><td class="mono">${r.user}</td><td class="mono">${fmtTime(r.start)}</td>
+     <td class="num"><span class="pill blue">${r.rounds} 轮</span></td><td class="num">${fmtMs(r.dur)}</td><td><div class="ib"><div class="ibt" style="width:100px"><div style="width:${(r.tok/Math.max(1,...rows.map(x=>x.tok))*100).toFixed(1)}%;background:linear-gradient(90deg,var(--s2),var(--s4))"></div></div><span class="mono">${fmtNum(r.tok)}</span></div></td>
+     <td>${r.err?'<span class="pill err">'+r.err+' 轮失败</span>':'<span class="pill ok">✓ 正常</span>'}</td></tr>`).join('')||'<tr><td colspan="8" class="muted" style="text-align:center;padding:30px">没有匹配的会话</td></tr>'}
+   </tbody></table></div>
+   <div class="pager">共 ${rows.length} 个会话 · 第 ${F.page+1}/${pages} 页 <button class="btn sm" id="prev" ${F.page?'':'disabled'}>上一页</button><button class="btn sm" id="nextp" ${F.page<pages-1?'':'disabled'}>下一页</button></div></div>`;
+  const upd=()=>{F.page=0;renderSessions(c)};
+  c.querySelector('#sA').onchange=e=>{F.agent=e.target.value;upd()};c.querySelector('#sQ').onchange=e=>{F.q=e.target.value.trim();upd()};
+  c.querySelector('#sT').onchange=e=>{F.minTok=+e.target.value;upd()};
+  c.querySelectorAll('[data-so]').forEach(b=>b.onclick=()=>{F.sort=b.dataset.so;upd()});
+  c.querySelector('#prev').onclick=()=>{F.page--;renderSessions(c)};c.querySelector('#nextp').onclick=()=>{F.page++;renderSessions(c)};
+  c.querySelectorAll('[data-ses]').forEach(x=>x.onclick=()=>openSession(x.dataset.ses));
+}
+
+/* ============================================================
+ * 页面 4：全局视图（管理者）
+ * ============================================================ */
+function renderGlobal(c){
+  const ids=AGENTS.map(a=>a.id);const A=agg(ids,S.range);const dates=DATES.slice(DAYS-S.range);
+  const allSp=[];AGENTS.forEach(a=>{const v=DAILY[a.id].map(d=>d.tok);spikesOf(v).forEach(s=>{if(s.i>=DAYS-S.range)allSp.push({a,...s,v:v[s.i]})})});
+  allSp.sort((x,y)=>y.i-x.i);
+  const orgs=new Set(AGENTS.map(a=>a.org));
+  c.innerHTML=`<div class="toolbar anim-in"><div style="flex:1"></div><div class="seg">${[7,30].map(n=>`<button data-r="${n}" class="${S.range===n?'on':''}">近 ${n} 天</button>`).join('')}</div></div>
+  <div class="grid g4">
+   ${kpiCard(`全平台消耗（近 ${S.range} 天）`,animVal(A.tok,'tok'),`日均 ${fmtTok(A.tok/S.range)}`,'tok',20)}
+   ${kpiCard('接入 Agent',animVal(AGENTS.length,'num'),`自动埋点 ${AGENTS.filter(a=>a.mode==='A').length} · 手动上报 ${AGENTS.filter(a=>a.mode==='B').length}`,'tpm',60)}
+   ${kpiCard('覆盖组织',animVal(orgs.size,'num'),`Owner ${new Set(AGENTS.map(a=>a.owner)).size} 人`,'org',100)}
+   ${kpiCard('调用次数',animVal(A.calls,'tok'),`平均 ${fmtNum(A.tok/Math.max(1,A.calls))} Token / 次`,'calls',140)}
+  </div>
+  <div class="grid" style="grid-template-columns:2fr 1fr;margin-top:16px">
+   <div class="card anim-in" style="--d:120ms"><h3>全平台按日趋势</h3><div class="desc">所有接入 Agent 合计</div><div class="chart" id="gTrend"></div></div>
+   <div class="card anim-in" style="--d:160ms"><h3>用量突增雷达</h3><div class="desc">单 Agent 日用量较前 7 日均值 ×1.6 以上</div>
+    ${allSp.length?allSp.map(s=>`<div class="spike"><div class="si">▲</div><div style="flex:1"><b>${esc(s.a.name)}</b><div class="muted" style="font-size:12px">${dlab(DATES[s.i])} · ${fmtTok(s.v)} · 较均值 ×${s.ratio.toFixed(1)} · Owner ${s.a.owner}</div></div><button class="btn sm" data-goag="${s.a.id}">排查</button></div>`).join(''):'<div class="muted">所选周期内无突增</div>'}
+   </div>
+  </div>
+  <div class="grid g2" style="margin-top:16px">
+   <div class="card anim-in" style="--d:190ms"><h3>按组织排行</h3><div class="desc">组织下钻见下方 Agent 排行</div>${barList(foldOther(ranked(A.byOrg),7),A.tok)}</div>
+   <div class="card anim-in" style="--d:220ms"><h3>按模型分布</h3><div class="desc">全平台各模型 Token 占比（悬停交互）</div><div id="gModelDonut"></div></div>
+  </div>
+  <div class="card anim-in" style="margin-top:16px;--d:250ms"><div class="card-h"><div><h3>Agent 用量排行</h3><div class="desc" style="margin:0">按 Token 消耗排序</div></div><div class="sp"></div><button class="btn" id="csv">⬇ 导出 CSV</button></div>
+   <div class="tbl-wrap"><table><thead><tr><th>#</th><th>Agent</th><th>组织</th><th>Owner</th><th>接入方式</th><th>主力模型</th><th class="num">Token</th><th class="num">占比</th><th class="num">调用次数</th><th>趋势</th></tr></thead><tbody>
+   ${Object.entries(A.byAgent).sort((x,y)=>y[1]-x[1]).map(([id,v],i)=>{const a=AG[id];const x=agg([id],S.range);const top=Object.entries(a.mix).sort((p,q)=>q[1]-p[1])[0][0];
+     return `<tr class="click" data-goag="${id}"><td><span class="rank-badge ${i<3?'r'+(i+1):''}">${i+1}</span></td><td><b>${esc(a.name)}</b></td><td>${esc(a.org)}</td><td>${a.owner}</td><td>${modePill(a.mode)}</td><td>${MODELS[top].name}</td><td class="num"><b>${fmtTok(v)}</b></td><td class="num">${(v/A.tok*100).toFixed(1)}%</td><td class="num">${fmtNum(x.calls)}</td><td>${spark(x.daily.map(d=>d.tok))}</td></tr>`}).join('')}
+   </tbody></table></div></div>`;
+  c.querySelectorAll('[data-r]').forEach(x=>x.onclick=()=>{S.range=+x.dataset.r;renderGlobal(c);animateCounters(c)});
+  c.querySelectorAll('[data-goag]').forEach(x=>x.onclick=()=>{const id=x.dataset.goag;S.detail={agent:id,model:'all',status:'all',q:'',page:0,sort:'time'};go('calls')});
+  c.querySelector('#csv').onclick=()=>downloadCSV('agent_usage_ranking.csv',[['排名','Agent','组织','Owner','接入方式','Token','占比%','调用次数'],
+    ...Object.entries(A.byAgent).sort((x,y)=>y[1]-x[1]).map(([id,v],i)=>[i+1,AG[id].name,AG[id].org,AG[id].owner,AG[id].mode,v,(v/A.tok*100).toFixed(2),agg([id],S.range).calls])]);
+  lineChart(c.querySelector('#gTrend'),A.daily,dates);
+  donutChart(c.querySelector('#gModelDonut'),ranked(A.byModel,modelColor),A.tok);
+}
+
+/* ============================================================
+ * 页面 5：平台管理（管理者）
+ * ============================================================ */
+async function saveCfg(patch,msg){try{S.cfg=await API.put('/api/config',patch);if(msg)toast(msg)}catch(e){toast('保存失败：'+e.message)}}
+function renderAdmin(c){
+  const y=DAYS-2;
+  c.innerHTML=`<div class="card anim-in"><h3>总体架构</h3><div class="desc">SDK 颁发 → 数据回收 → 聚合分析 → 自助呈现；平台独立部署（K8s + Helm），只读观测，不改变任何 Agent 的调用行为</div>
+   <div class="arch">
+    <div class="ab"><b>① 颁发 & 埋点</b><ul><li>业务 Agent 接入 Token SDK</li><li>注入 Agent · Owner · 场景</li><li>脱敏、采样、失败重传</li></ul></div>
+    <div class="ab"><b>② 回收 & 存储</b><ul><li>采集网关（OTel Collector）</li><li>Langfuse 自托管 Web + Worker</li><li>ClickHouse 明细 · PG 元数据 · Redis · S3</li></ul></div>
+    <div class="ab"><b>③ 聚合 & 分析（自研）</b><ul><li>基于 Langfuse Metrics API</li><li>Agent / 模型 / 场景 · 日周月</li><li>跨 Agent 链路关联、突增标记</li></ul></div>
+    <div class="ab"><b>④ 自助呈现</b><ul><li>Owner 视图 · 全局视图</li><li>平台管理 · Open API</li><li>研发调试 → Langfuse UI</li></ul></div>
+   </div></div>
+  <div class="card anim-in" style="margin-top:16px;--d:50ms"><h3>Agent 注册表 & SDK Key</h3><div class="desc">由 AIOS Control Plane 同步；一 Agent 一 Project，Key 与 Agent ID 绑定</div>
+   <div class="tbl-wrap"><table><thead><tr><th>Agent</th><th>Agent ID</th><th>Owner</th><th>组织</th><th>接入方式</th><th>SDK Key</th><th>最近上报</th><th>状态</th></tr></thead><tbody>
+   ${AGENTS.map(a=>{const last=TRACES.find(t=>t.agent===a.id);return `<tr><td><b>${esc(a.name)}</b>${a.isNew?' <span class="pill ok">新注册</span>':''}</td><td class="mono">${a.id}</td><td>${a.owner}</td><td>${esc(a.org)}</td><td>${modePill(a.mode)}</td><td class="mono">${esc(a.key)} <a href="#" data-cred="${a.id}" style="font-size:11.5px">查看</a></td><td class="mono">${last?fmtTime(last.ts):'—'}</td><td>${last?'<span class="pill ok">● 在线</span>':'<span class="pill">等待首条 Trace</span>'}</td></tr>`}).join('')}
+   </tbody></table></div></div>
+  <div class="grid g2" style="margin-top:16px">
+   <div class="card anim-in" style="--d:90ms"><h3>SDK 远程配置</h3><div class="desc">由平台统一下发，SDK 在 init 与定时拉取时生效（可回到「SDK 接入向导 · STEP 4」观察效果）</div>
+    <div style="display:flex;align-items:center;gap:12px;margin:6px 0 14px"><span style="width:150px" class="muted">Prompt 内容采样率</span><input type="range" min="0" max="100" step="5" value="${S.cfg.sampleRate}" id="rate" style="flex:1"><b id="rateV" style="width:44px;text-align:right;color:var(--accent-ink)">${S.cfg.sampleRate}%</b></div>
+    <div class="muted" style="margin-bottom:6px">脱敏规则</div>
+    <div class="chips" style="margin-bottom:14px">${[['phone','手机号'],['email','邮箱'],['idcard','身份证'],['apikey','API Key / Token']].map(([k,n])=>`<button class="chip ${S.cfg.redact[k]?'on':''}" data-rd="${k}">${S.cfg.redact[k]?'✓ ':''}${n}</button>`).join('')}</div>
+    <div class="muted" style="margin-bottom:6px">Prompt 采集开关（按 Agent 申请开启，默认关闭）</div>
+    <div class="tbl-wrap"><table><tbody>${AGENTS.map(a=>`<tr><td>${esc(a.name)}</td><td class="muted">${a.owner}</td><td style="text-align:right"><button class="toggle ${S.cfg.promptOn[a.id]?'on':''}" data-po="${a.id}"></button></td></tr>`).join('')}</tbody></table></div>
+    <div class="note" style="margin-top:10px">无论采样率如何，Token 用量均 100% 上报；采样只影响 Prompt / 输出内容。</div>
+   </div>
+   <div class="card anim-in" style="--d:120ms"><h3>SDK 接入健康度</h3><div class="desc">近 7 天 · 各 Agent 最近一次上报的 SDK、上报成功率、事件数与必填标签（scenario / user_id）完整率（演示种子数据不计入上报日志）</div>
+    <div class="tbl-wrap"><table><thead><tr><th>Agent</th><th>SDK 版本</th><th class="num">上报成功率</th><th class="num">近 7 天事件</th><th class="num">标签完整率</th><th>结论</th></tr></thead><tbody>
+    ${AGENTS.map(a=>{const h=HEALTH[a.id]||{};const tot=(h.ok||0)+(h.err||0);const ok=tot?h.ok/tot*100:null;const tagR=h.traces?h.tagged/h.traces*100:null;
+      const ver=h.sdk||'—';const bad=(ok!=null&&ok<99)||(tagR!=null&&tagR<98);
+      return `<tr><td>${esc(a.name)}</td><td class="mono" style="font-size:12px">${esc(ver)}</td><td class="num">${ok==null?'—':ok.toFixed(2)+'%'}</td><td class="num">${fmtNum(h.ok||0)}</td><td class="num">${tagR==null?'—':tagR.toFixed(1)+'%'}</td><td>${tot===0&&!h.traces?'<span class="pill">暂无上报</span>':bad?'<span class="pill err">⚠ 需关注</span>':'<span class="pill ok">✓ 健康</span>'}</td></tr>`}).join('')}
+    </tbody></table></div>
+    <div class="note blue" style="margin-top:10px">数据来自采集网关的上报日志（<span class="mono">ingest_log</span>）与 Trace 明细；标签完整率 &lt; 98% 或成功率 &lt; 99% 判定为需关注。</div>
+   </div>
+  </div>
+  <div class="card anim-in" style="margin-top:16px;--d:160ms"><div class="card-h"><div><h3>告警规则</h3><div class="desc" style="margin:0">基于 Token 与 LLM 指标的预置告警；命中后推送给 Agent Owner，并附带直达链路详情的链接（只告警，不限流）</div></div></div>
+   <div class="tbl-wrap"><table><thead><tr><th>规则</th><th>条件</th><th>范围</th><th>通知</th><th>近 7 天触发</th><th style="text-align:right">启用</th></tr></thead><tbody>
+   ${[['spike','Token 日用量突增','日 Token > 前 7 日均值 × 1.6','全部 Agent','Teams · 邮件','<span class="pill warn">2 次</span>　营销文案 Agent 12/04'],
+      ['single','单次调用 Token 过大','单条 Trace Token > 40,000','全部 Agent','Teams','<span class="pill warn">5 次</span>　合同审核 Agent'],
+      ['p99','LLM 耗时异常','模型调用 P99 > 5 s（5 分钟窗口）','按模型','Teams · 电话','<span class="pill err">1 次</span>　DeepSeek-V3 12/10 20:14'],
+      ['err','LLM 错误率','错误率 > 5%（429 / 超时）','按模型','邮件','—']].map(([k,n,cond,sc,ch,hit])=>`<tr><td><b>${n}</b></td><td class="mono" style="font-size:12px">${cond}</td><td>${sc}</td><td>${ch}</td><td>${hit}</td><td style="text-align:right"><button class="toggle ${S.alerts[k]?'on':''}" data-al="${k}"></button></td></tr>`).join('')}
+   </tbody></table></div>
+   ${(()=>{const top=AGENTS.filter(a=>DAILY[a.id]).flatMap(a=>spikesOf(DAILY[a.id].map(d=>d.tok)).map(x=>({...x,a}))).sort((p,q)=>q.ratio-p.ratio)[0];
+     return top?`<div class="alert-card"><div style="font-size:22px">🔔</div><div style="flex:1"><b>[Token 观测] ${esc(top.a.name)} 日用量突增</b><div class="muted" style="font-size:12.5px">${dlab(DATES[top.i])} 消耗 ${fmtTok(DAILY[top.a.id][top.i].tok)}，为前 7 日均值的 ${top.ratio.toFixed(1)} 倍 · Owner ${esc(top.a.owner)}</div></div><button class="btn sm pri" id="alertGo" data-ag="${top.a.id}">查看明细 →</button></div>`:'<div class="alert-card"><div style="font-size:22px">🔔</div><div style="flex:1"><b>近 30 天无突增告警</b></div></div>'})()}
+  </div>
+  <div class="card anim-in" style="margin-top:16px;--d:200ms"><h3>待决策事项</h3><div class="desc">来自方案评审</div>
+   <div class="grid g3">
+    <div class="note"><b>Langfuse 版本</b><br>项目级 RBAC、审计、数据保留属企业版；建议 OSS + 门户自管权限</div>
+    <div class="note"><b>Prompt 是否入库</b><br>涉及数据合规；建议默认只采用量，按需开启</div>
+    <div class="note"><b>明细保留周期</b><br>调用明细保留多久，超期是否归档或只留汇总</div>
+   </div></div>`;
+  const rate=c.querySelector('#rate');rate.oninput=()=>{S.cfg.sampleRate=+rate.value;c.querySelector('#rateV').textContent=rate.value+'%'};
+  rate.onchange=()=>saveCfg({sampleRate:+rate.value},`已下发：Prompt 采样率 ${rate.value}%`);
+  c.querySelectorAll('[data-rd]').forEach(x=>x.onclick=()=>{S.cfg.redact[x.dataset.rd]=!S.cfg.redact[x.dataset.rd];renderAdmin(c);saveCfg({redact:{[x.dataset.rd]:S.cfg.redact[x.dataset.rd]}},'脱敏规则已下发')});
+  c.querySelectorAll('[data-al]').forEach(x=>x.onclick=()=>{const k=x.dataset.al;S.alerts[k]=!S.alerts[k];x.classList.toggle('on',S.alerts[k]);API.put('/api/alerts',{[k]:S.alerts[k]}).catch(e=>toast('保存失败：'+e.message));toast('告警规则已'+(S.alerts[k]?'启用':'停用'))});
+  const ag=c.querySelector('#alertGo');if(ag)ag.onclick=()=>{S.detail={agent:ag.dataset.ag,model:'all',status:'all',q:'',page:0,sort:'tok'};go('calls')};
+  c.querySelectorAll('[data-cred]').forEach(x=>x.onclick=async e=>{e.preventDefault();try{const k=await API.get('/api/agents/'+encodeURIComponent(x.dataset.cred)+'/credentials');
+    x.closest('td').innerHTML=`<div class="mono" style="font-size:11.5px;line-height:1.6">AGENT_KEY / LANGFUSE_SECRET_KEY: ${esc(k.secretKey)}<br>LANGFUSE_PUBLIC_KEY: ${esc(k.publicKey)}</div>`}catch(err){toast(err.message)}});
+  c.querySelectorAll('[data-po]').forEach(x=>x.onclick=()=>{const id=x.dataset.po;S.cfg.promptOn[id]=!S.cfg.promptOn[id];x.classList.toggle('on',S.cfg.promptOn[id]);saveCfg({promptOn:{[id]:S.cfg.promptOn[id]}});toast(`${AG[id].name}：Prompt 采集已${S.cfg.promptOn[id]?'开启':'关闭'}`)});
+}
+
+/* ---------- 外观：浅色 / 深色 / 自动（默认深色） ---------- */
+const mq=matchMedia('(prefers-color-scheme: dark)');
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+function applyTheme(t){
+  store.set('tk-theme',t);document.documentElement.dataset.theme=t;
+  document.documentElement.dataset.mode=(t==='dark'||(t==='auto'&&mq.matches))?'dark':'light';
+  document.querySelectorAll('#themeSeg button').forEach(b=>b.classList.toggle('on',b.dataset.theme===t));
+}
+document.querySelectorAll('#themeSeg button').forEach(b=>b.onclick=()=>{applyTheme(b.dataset.theme);toast(b.dataset.theme==='auto'?'外观：跟随系统':b.dataset.theme==='dark'?'外观：Obsidian 深空':'外观：Titanium 浅色')});
+mq.addEventListener('change',()=>{if(document.documentElement.dataset.theme==='auto')applyTheme('auto')});
+applyTheme(store.get('tk-theme')||'dark');
+document.getElementById('main').addEventListener('scroll',e=>document.getElementById('topbar').classList.toggle('scrolled',e.target.scrollTop>40));
+
+(async function boot(){
+  try{S.role=(store.get('tk-role')==='admin')?'admin':'owner';document.getElementById('roleSel').value=S.role}catch(e){}
+  document.getElementById('content').innerHTML='<div class="card anim-in" style="padding:40px;text-align:center"><div class="muted">正在连接观测平台后端…</div></div>';
+  try{await loadData()}catch(e){
+    document.getElementById('content').innerHTML=`<div class="card lockpage anim-in"><div style="font-size:40px">⚠️</div><h3>无法连接后端服务</h3><p>${esc(e.message)}<br>请确认服务已启动：<span class="mono">npm start</span>，然后刷新页面。</p></div>`;return;
+  }
+  render();startLive();
+})();
+</script>
+</body>
+</html>

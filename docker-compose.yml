@@ -1,0 +1,8 @@
+services:
+  token-observability:
+    build: .
+    ports: ["8080:8080"]
+    volumes: ["./data:/data"]
+    environment:
+      - SEED=true   # 首次启动写入演示数据；生产环境设为 false
+    restart: unless-stopped

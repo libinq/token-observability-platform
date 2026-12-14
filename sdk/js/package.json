@@ -1,0 +1,12 @@
+{
+  "name": "@lnv/token-sdk",
+  "version": "1.0.0",
+  "description": "Agent Token 观测平台 JS/TS SDK：基于 Langfuse Ingestion 协议，零依赖，内置脱敏 / 采样 / 异步批量 / 失败重试 / 本地缓冲",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": { ".": { "types": "./index.d.ts", "import": "./index.js" } },
+  "files": ["index.js", "index.d.ts", "README.md"],
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}
