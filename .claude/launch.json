@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "portal", "runtimeExecutable": "node", "runtimeArgs": ["server/index.js"], "port": 8080 }
+    { "name": "portal", "runtimeExecutable": "node", "runtimeArgs": ["server/index.js"], "port": 8080 },
+    { "name": "portal-auth", "runtimeExecutable": "node", "runtimeArgs": ["server/index.js"], "port": 8081, "env": { "PORT": "8081", "PORTAL_PASSWORD": "local-test-pw", "PGLITE_DIR": "/private/tmp/claude-501/s/429163217677/scratchpad/pglite-auth" } }
   ]
 }

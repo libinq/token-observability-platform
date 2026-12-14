@@ -10,15 +10,18 @@
 | **官方 Langfuse SDK** | 已经接了 Langfuse 的 Agent | **不改代码**，只把 `LANGFUSE_HOST` 指向本平台、换成平台签发的 Key。已验证 Python `langfuse` 5.x（OTLP）、JS `langfuse` 3.x（Ingestion API） |
 | OTLP 直连 | 其他语言 / 已有 OTel 埋点 | `POST /api/public/otel/v1/traces`，支持 protobuf 与 JSON，识别 Langfuse 与 GenAI 语义约定属性 |
 
-![arch](https://img.shields.io/badge/stack-Node.js%2022%2B%20%7C%20SQLite%20%7C%20Vanilla%20JS-blue) ![deps](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
+![arch](https://img.shields.io/badge/stack-Node.js%2022%2B%20%7C%20Postgres%20%7C%20Vanilla%20JS-blue) ![deploy](https://img.shields.io/badge/deploy-Vercel%20%2B%20Neon-black)
+
+线上演示：https://token-observability-blue.vercel.app （需访问密码）
 
 ---
 
 ## 快速开始
 
 ```bash
-# 需要 Node.js >= 22.5（使用内置 node:sqlite，无需 npm install）
-npm start
+# 需要 Node.js >= 20
+npm install
+npm start          # 本地未设置 DATABASE_URL 时使用嵌入式 PGlite（data/pglite）
 # 浏览器打开 http://localhost:8080
 ```
 
@@ -27,7 +30,7 @@ npm start
 ```bash
 npm test          # 服务端测试（Langfuse ingestion、OTLP protobuf/JSON、隐私、鉴权、权限隔离）
 npm run keys      # 打印各 Agent 的 AGENT_KEY / LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY
-npm run reset     # 清空本地数据库
+npm run reset     # 清空本地 PGlite 数据库（不影响线上 Postgres）
 ```
 
 Docker：
@@ -39,8 +42,25 @@ docker compose up -d --build     # 数据持久化在 ./data
 | 环境变量 | 默认值 | 说明 |
 |---|---|---|
 | `PORT` / `HOST` | `8080` / `0.0.0.0` | 监听地址 |
-| `DB_PATH` | `./data/token-observability.db` | SQLite 文件 |
+| `DATABASE_URL` | 空 | Postgres 连接串（也识别 `POSTGRES_URL`）；为空时使用嵌入式 PGlite |
+| `PGLITE_DIR` | `./data/pglite` | PGlite 数据目录（`:memory:` 为内存库） |
 | `SEED` | `true` | 空库时写入演示数据 |
+| `PORTAL_PASSWORD` | 空 | 门户访问密码；为空则不启用登录（Vercel 上为空时门户保持锁定） |
+| `SESSION_SECRET` | 取 `PORTAL_PASSWORD` | 登录会话 Cookie 的签名密钥 |
+
+### 部署到 Vercel + Neon
+
+```bash
+npx vercel link                                    # 关联 Vercel 项目
+npx vercel integration add neon                    # 开通 Neon Postgres，自动注入 DATABASE_URL
+npx vercel env add PORTAL_PASSWORD production --sensitive
+npx vercel env add SESSION_SECRET production --sensitive
+npx vercel deploy --prod
+```
+
+- 静态门户由 Vercel 托管（`public/`），所有 `/api/*` 由 `api/index.js` 这一个 Serverless 函数处理（复用 `server/index.js`）
+- 首次请求时自动建表并写入演示数据
+- 门户与门户 API 需要访问密码；SDK 上报接口 `/api/public/*` 仍只用各 Agent 的 Key 鉴权
 
 ---
 
@@ -51,7 +71,7 @@ docker compose up -d --build     # 数据持久化在 ./data
 - **调用明细 & 链路分析**：Trace 列表筛选排序，Task 节点耗时与 Token、火焰图、拓扑图、导出 CSV
 - **会话分析**：按 session 追踪多轮对话
 - **全局视图 / 平台管理**（平台管理者）：组织 / Agent / 模型排行、突增雷达、Agent 注册表与 Key、**SDK 远程配置**（Prompt 采集开关、采样率、脱敏规则，实时下发并由服务端强制执行）、接入健康度、告警规则
-- **实时刷新**：新 Trace 到达时通过 SSE 推送，门户自动更新
+- **实时刷新**：门户每 8 秒轮询 `/api/changes`，有新 Trace 时自动更新（兼容 Serverless）
 
 > 身份：演示环境用右上角的角色切换（请求头 `X-Role`）模拟 AIOS-IAM。Owner 只能看到自己名下 Agent 的数据（服务端过滤）。生产环境请在 `server/index.js` 的 `viewer()` 中替换为 SSO / ADFS。
 
@@ -154,7 +174,8 @@ LANGFUSE_SECRET_KEY=sk-lnv-...
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/bootstrap` | 视图数据：Agent、30 天日汇总、Trace 明细、远程配置、健康度 |
-| GET | `/api/events` | SSE：新 Trace 推送 |
+| GET | `/api/changes?since=` | 轮询：since 之后新到达 / 更新的 Trace |
+| GET / POST | `/api/session` · `/api/login` · `/api/logout` | 门户访问密码登录 |
 | GET | `/api/traces/{id}` | Trace 详情（含 span 树） |
 | GET/POST | `/api/agents` | Agent 列表 / 注册并签发 Key |
 | GET | `/api/agents/{id}/credentials` | 查看 Key（Owner 本人或管理者） |
@@ -171,11 +192,11 @@ LANGFUSE_SECRET_KEY=sk-lnv-...
                                                               │
                                                     隐私管线：Prompt 开关 · 采样 · 脱敏
                                                               │
-                                     SQLite：lf_traces / lf_obs（原始事件）──▶ traces（链路视图）
+                                     Postgres：lf_traces / lf_obs（原始事件）──▶ traces（链路视图）
                                                               │                    │
                                                          daily 日汇总（增量、幂等）   │
                                                               └──────┬─────────────┘
-                                                        门户 API + SSE ──▶ 浏览器门户
+                                                        门户 API + 轮询 ──▶ 浏览器门户
 ```
 
 ```

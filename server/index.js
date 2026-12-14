@@ -2,13 +2,15 @@
 // - 门户 API：/api/*
 // - Langfuse 兼容采集 API：/api/public/ingestion、/api/public/otel/v1/traces（官方 Langfuse SDK 可直接接入）
 // - SDK 远程配置：/api/public/lnv/config
+// 运行方式：本地 `npm start`（http.Server）或 Vercel Serverless（api/index.js 复用 handle）
 'use strict';
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const crypto = require('node:crypto');
-const { open, createStore } = require('./store');
+const { connect } = require('./db');
+const { migrate, createStore } = require('./store');
 const { seed, makeTrace, rng, hex, genKeys, dayKey, ME, PROMPTS } = require('./seed');
 const { createIngestor } = require('./ingest');
 const { parseOtlp } = require('./otlp');
@@ -21,25 +23,48 @@ const BASE_MODELS = {
 };
 const EXTRA_COLORS = ['var(--s6)', 'var(--s8)', '#8b5cf6', '#14b8a6', '#f59e0b', '#ec4899', '#22c55e', '#64748b'];
 
-function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname, '..', 'data', 'token-observability.db'), doSeed = process.env.SEED !== 'false', publicDir = path.join(__dirname, '..', 'public') } = {}) {
-  const db = open(dbPath);
-  const store = createStore(db);
-  if (doSeed && store.agents().length === 0) { store.tx(() => seed(db, store)); console.log('[seed] 已写入演示数据'); }
-  if (!store.getKV('cfg')) store.setKV('cfg', { sampleRate: 10, promptOn: {}, redact: { phone: true, email: true, idcard: true, apikey: true } });
-  if (!store.getKV('alerts')) store.setKV('alerts', { spike: true, single: true, p99: true, err: false });
-
-  /* ---------- 实时推送（SSE） ---------- */
-  const clients = new Set(); let pending = new Map(); let timer = null;
-  function broadcast(traceId, agentId) {
-    pending.set(traceId, agentId);
-    if (timer) return;
-    timer = setTimeout(() => {
-      const payload = JSON.stringify({ type: 'traces', items: [...pending].map(([id, agent]) => ({ id, agent })) });
-      pending = new Map(); timer = null;
-      for (const c of clients) c.write(`event: traces\ndata: ${payload}\n\n`);
-    }, 400);
+/**
+ * 创建请求处理器（与运行环境无关）。首次请求时惰性连接数据库、建表、写入演示数据。
+ * @param {object} o
+ * @param {string} [o.databaseUrl]  Postgres 连接串；为空时使用嵌入式 PGlite
+ * @param {string} [o.pgliteDir]    PGlite 数据目录（':memory:' 为内存库）
+ * @param {boolean} [o.doSeed]      空库时写入演示数据
+ * @param {string} [o.password]     门户访问密码（为空则不启用登录）
+ */
+function createHandler({ databaseUrl, pgliteDir, doSeed = process.env.SEED !== 'false', password = process.env.PORTAL_PASSWORD || '', sessionSecret = process.env.SESSION_SECRET || '', publicDir = path.join(__dirname, '..', 'public') } = {}) {
+  let db, store, ingestor, readyP;
+  function ready() {
+    if (!readyP) readyP = (async () => {
+      db = await connect({ url: databaseUrl, dataDir: pgliteDir });
+      await migrate(db);
+      store = createStore(db);
+      await store.tx(async c => {
+        await c.query('SELECT pg_advisory_xact_lock(724002)'); // 防止多个实例同时写入演示数据
+        const n = (await c.one('SELECT COUNT(*)::int n FROM agents')).n;
+        if (doSeed && n === 0) { await seed(store, c); console.log('[seed] 已写入演示数据'); }
+        if (!(await store.getKV('cfg', null, c))) await store.setKV('cfg', { sampleRate: 10, promptOn: {}, redact: { phone: true, email: true, idcard: true, apikey: true } }, c);
+        if (!(await store.getKV('alerts', null, c))) await store.setKV('alerts', { spike: true, single: true, p99: true, err: false }, c);
+      });
+      ingestor = createIngestor(store);
+    })().catch(e => { readyP = null; throw e; });
+    return readyP;
   }
-  const ingestor = createIngestor(store, { onTrace: broadcast });
+
+  /* ---------- 门户登录（访问密码，HMAC 签名的会话 Cookie） ---------- */
+  const SESSION_DAYS = 7;
+  const hmacKey = crypto.createHash('sha256').update('tkobs-session:' + (sessionSecret || password)).digest();
+  const sign = exp => exp + '.' + crypto.createHmac('sha256', hmacKey).update(String(exp)).digest('base64url');
+  function cookieOf(req, name) { const m = new RegExp('(?:^|;\\s*)' + name + '=([^;]+)').exec(req.headers.cookie || ''); return m ? decodeURIComponent(m[1]) : null; }
+  function authed(req) {
+    if (!password) return true;
+    const tok = cookieOf(req, 'tk_session'); if (!tok) return false;
+    const [exp] = tok.split('.'); if (!(Number(exp) > Date.now())) return false;
+    const want = Buffer.from(sign(exp)), got = Buffer.from(tok);
+    return want.length === got.length && crypto.timingSafeEqual(want, got);
+  }
+  const secureCookie = req => (req.headers['x-forwarded-proto'] || '').includes('https') ? '; Secure' : '';
+  // 登录失败节流（按实例内存计数，足以挡住简单爆破）
+  const fails = new Map();
 
   /* ---------- 工具 ---------- */
   const send = (res, code, obj, headers = {}) => { const b = JSON.stringify(obj); res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers }); res.end(b); };
@@ -62,16 +87,16 @@ function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname, '..', 
   async function readJson(req) { const b = await readBody(req); if (!b.length) return {}; try { return JSON.parse(b.toString('utf8')); } catch { throw Object.assign(new Error('invalid JSON'), { status: 400 }); } }
 
   /** Langfuse 兼容鉴权：Basic base64(publicKey:secretKey)，或 Bearer <secretKey>（lnv-token SDK 的 AGENT_KEY） */
-  function authAgent(req) {
+  async function authAgent(req) {
     const h = req.headers.authorization || '';
     const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
     if (/^basic /i.test(h)) {
       const [pk, ...rest] = Buffer.from(h.slice(6), 'base64').toString('utf8').split(':'); const sk = rest.join(':');
-      const a = store.agentByPublicKey(pk); return a && safeEq(a.secret_key, sk) ? a : null;
+      const a = await store.agentByPublicKey(pk); return a && safeEq(a.secret_key, sk) ? a : null;
     }
-    if (/^bearer /i.test(h)) return store.agentBySecretKey(h.slice(7).trim()) || null;
+    if (/^bearer /i.test(h)) return (await store.agentBySecretKey(h.slice(7).trim())) || null;
     const pk = req.headers['x-langfuse-public-key'], sk = req.headers['x-langfuse-secret-key'];
-    if (pk && sk) { const a = store.agentByPublicKey(pk); return a && safeEq(a.secret_key, sk) ? a : null; }
+    if (pk && sk) { const a = await store.agentByPublicKey(pk); return a && safeEq(a.secret_key, sk) ? a : null; }
     return null;
   }
   /** 门户身份（演示：X-Role 头模拟 AIOS-IAM；生产环境替换为 SSO / ADFS） */
@@ -87,28 +112,27 @@ function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname, '..', 
     mix: JSON.parse(a.mix), scen: JSON.parse(a.scen), callers: JSON.parse(a.callers),
     key: mask(a.secret_key), publicKey: canSee(v, a) ? a.public_key : null, isNew: !a.seeded && Date.now() - a.created_at < 7 * 864e5, createdAt: a.created_at,
   });
-  const remoteConfig = a => { const cfg = store.getKV('cfg'); return { agent_id: a.id, agent_name: a.name, owner: a.owner, org: a.org, public_key: a.public_key, prompt_capture: !!(cfg.promptOn || {})[a.id], prompt_sample_rate: cfg.sampleRate, redact: cfg.redact, refresh_interval_s: 60, server_version: VERSION }; };
+  const remoteConfig = async a => { const cfg = await store.getKV('cfg'); return { agent_id: a.id, agent_name: a.name, owner: a.owner, org: a.org, public_key: a.public_key, prompt_capture: !!(cfg.promptOn || {})[a.id], prompt_sample_rate: cfg.sampleRate, redact: cfg.redact, refresh_interval_s: 60, server_version: VERSION }; };
 
   function dates() { const out = []; const now = new Date(); for (let i = DAYS - 1; i >= 0; i--) { const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i); out.push(dayKey(d)); } return out; }
 
   /* ---------- 门户：一次性拉取视图数据 ---------- */
-  function bootstrap(v, limit = 2000) {
-    const all = store.agents();
+  async function bootstrap(v, limit = 2000) {
+    const all = await store.agents();
     const visible = all.filter(a => canSee(v, a)).map(a => a.id);
     const ds = dates(); const dIdx = new Map(ds.map((d, i) => [d, i]));
-    const ph = visible.map(() => '?').join(',') || "''";
     const daily = {}; visible.forEach(id => { daily[id] = ds.map(() => ({ tok: 0, in: 0, out: 0, calls: 0, byModel: {}, byScen: {}, byCaller: {} })); });
-    const rows = db.prepare(`SELECT * FROM daily WHERE day>=? AND agent_id IN (${ph})`).all(ds[0], ...visible);
+    const rows = await db.query('SELECT * FROM daily WHERE day>=? AND agent_id = ANY(?)', [ds[0], visible]);
     const modelsSeen = new Set(); const mixCalc = {};
     for (const r of rows) {
       const i = dIdx.get(r.day); if (i === undefined) continue; const d = daily[r.agent_id][i];
-      if (r.kind === 'all') { d.tok += r.tok; d.in += r.inp; d.out += r.out; d.calls += r.calls; }
+      if (r.kind === 'all') { d.tok += r.tok; d.in += r.inp; d.out += r.outp; d.calls += r.calls; }
       else if (r.kind === 'model') { d.byModel[r.key] = (d.byModel[r.key] || 0) + r.tok; modelsSeen.add(r.key); (mixCalc[r.agent_id] ||= {})[r.key] = (mixCalc[r.agent_id][r.key] || 0) + r.tok; }
       else if (r.kind === 'scen') d.byScen[r.key] = (d.byScen[r.key] || 0) + r.tok;
       else if (r.kind === 'caller') d.byCaller[r.key] = (d.byCaller[r.key] || 0) + r.tok;
     }
     const now = Date.now();
-    const traces = db.prepare(`SELECT data, created_at, seeded FROM traces WHERE agent_id IN (${ph}) ORDER BY ts DESC LIMIT ?`).all(...visible, limit)
+    const traces = (await db.query('SELECT data, created_at, seeded FROM traces WHERE agent_id = ANY(?) ORDER BY ts DESC LIMIT ?', [visible, limit]))
       .map(r => { const t = JSON.parse(r.data); t.isNew = !r.seeded && now - r.created_at < 30 * 60e3; t.spans.forEach(s => s.model && modelsSeen.add(s.model)); modelsSeen.add(t.model); return t; });
     const agents = all.map(a => {
       const d = agentDto(a, v);
@@ -121,14 +145,16 @@ function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname, '..', 
     // 接入健康度
     const since = now - 7 * 864e5;
     const health = {};
-    for (const r of db.prepare(`SELECT agent_id, SUM(events) ok, SUM(errors) err, MAX(ts) last FROM ingest_log WHERE ts>? GROUP BY agent_id`).all(since)) health[r.agent_id] = { ok: r.ok, err: r.err, last: r.last };
-    for (const r of db.prepare(`SELECT agent_id, sdk FROM ingest_log WHERE id IN (SELECT MAX(id) FROM ingest_log GROUP BY agent_id)`).all()) (health[r.agent_id] ||= {}).sdk = r.sdk;
-    for (const r of db.prepare(`SELECT agent_id, COUNT(*) n, SUM(json_extract(data,'$.user')<>'anonymous' AND json_extract(data,'$.scenario')<>'default') good FROM traces WHERE ts>? GROUP BY agent_id`).all(since)) Object.assign(health[r.agent_id] ||= {}, { traces: r.n, tagged: r.good });
-    return { version: VERSION, now: new Date().toISOString(), dates: ds, me: { ...v, owner: ME.owner, admin: ME.admin }, models, agents, daily, traces, cfg: store.getKV('cfg'), alerts: store.getKV('alerts'), health: v.role === 'admin' ? health : {} };
+    if (v.role === 'admin') {
+      for (const r of await db.query('SELECT agent_id, SUM(events)::float8 ok, SUM(errors)::float8 err, MAX(ts) last FROM ingest_log WHERE ts>? GROUP BY agent_id', [since])) health[r.agent_id] = { ok: r.ok, err: r.err, last: r.last };
+      for (const r of await db.query('SELECT agent_id, sdk FROM ingest_log WHERE id IN (SELECT MAX(id) FROM ingest_log GROUP BY agent_id)')) (health[r.agent_id] ||= {}).sdk = r.sdk;
+      for (const r of await db.query(`SELECT agent_id, COUNT(*)::int n, SUM(CASE WHEN (data::jsonb->>'user')<>'anonymous' AND (data::jsonb->>'scenario')<>'default' THEN 1 ELSE 0 END)::int good FROM traces WHERE ts>? GROUP BY agent_id`, [since])) Object.assign(health[r.agent_id] ||= {}, { traces: r.n, tagged: r.good });
+    }
+    return { version: VERSION, now: new Date().toISOString(), dates: ds, me: { ...v, owner: ME.owner, admin: ME.admin }, models, agents, daily, traces, cfg: await store.getKV('cfg'), alerts: await store.getKV('alerts'), health: v.role === 'admin' ? health : {}, sync: Date.now(), auth: !!password };
   }
 
   /* ---------- 门户：示例调用（模拟业务 Agent 通过 SDK 上报，走真实采集管线） ---------- */
-  function demoRun(a) {
+  async function demoRun(a) {
     const prof = { id: a.id, name: a.name, avgIn: a.avg_in, avgOut: a.avg_out, mix: JSON.parse(a.mix), scen: JSON.parse(a.scen), callers: JSON.parse(a.callers), mode: a.mode };
     const AG = { [a.id]: prof };
     const r = rng(Date.now() % 1e9);
@@ -155,9 +181,9 @@ function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname, '..', 
       if (s.err) { b.level = 'ERROR'; b.statusMessage = s.err; }
       events.push({ id: crypto.randomUUID(), type: s.kind === 'llm' ? 'generation-create' : 'span-create', timestamp: b.startTime, body: b });
     }
-    const result = ingestor.ingest(a, events, { sdk: 'lnv-token-sdk/1.0.0 (portal-demo)', protocol: 'demo' });
-    const row = store.getTraceRow(traceId);
-    return { trace: { ...JSON.parse(row.data), isNew: true }, rawPrompt: tr.prompt, events: events.length, result: { successes: result.successes.length, errors: result.errors }, config: remoteConfig(a) };
+    const result = await ingestor.ingest(a, events, { sdk: 'lnv-token-sdk/1.0.0 (portal-demo)', protocol: 'demo' });
+    const row = await store.getTraceRow(traceId);
+    return { trace: { ...JSON.parse(row.data), isNew: true }, rawPrompt: tr.prompt, events: events.length, result: { successes: result.successes.length, errors: result.errors }, config: await remoteConfig(a) };
   }
 
   /* ---------- 路由 ---------- */
@@ -169,30 +195,31 @@ function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname, '..', 
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Content-Encoding, X-Role, X-Lnv-Sdk, X-Langfuse-Sdk-Name, X-Langfuse-Sdk-Version, X-Langfuse-Public-Key, X-Langfuse-Secret-Key');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+    if (p.startsWith('/api/')) await ready();
 
     /* ===== Langfuse 兼容 Public API ===== */
     if (p === '/api/public/health') return send(res, 200, { status: 'OK', version: VERSION });
     if (p === '/api/public/ready') return send(res, 200, { status: 'OK' });
     if (p.startsWith('/api/public/')) {
-      const a = authAgent(req);
+      const a = await authAgent(req);
       if (!a) return send(res, 401, { message: 'Invalid credentials. Confirm that you\'ve configured the correct host / public key / secret key (or AGENT_KEY).' });
       if (p === '/api/public/ingestion' && req.method === 'POST') {
         const body = await readJson(req);
-        const r = ingestor.ingest(a, body.batch || [], { sdk: (body.metadata && (body.metadata.sdk_name ? `${body.metadata.sdk_name}/${body.metadata.sdk_version || ''}` : null)) || sdkOf(req), protocol: 'langfuse-ingestion' });
+        const r = await ingestor.ingest(a, body.batch || [], { sdk: (body.metadata && (body.metadata.sdk_name ? `${body.metadata.sdk_name}/${body.metadata.sdk_version || ''}` : null)) || sdkOf(req), protocol: 'langfuse-ingestion' });
         return send(res, 207, { successes: r.successes, errors: r.errors });
       }
       if (p === '/api/public/otel/v1/traces' && req.method === 'POST') {
         const buf = await readBody(req);
         let parsed; try { parsed = parseOtlp(buf, req.headers['content-type']); } catch (e) { return fail(res, 400, 'invalid OTLP payload: ' + e.message); }
-        const r = ingestor.ingest(a, parsed.events, { sdk: parsed.sdk || sdkOf(req), protocol: 'otlp' });
+        const r = await ingestor.ingest(a, parsed.events, { sdk: parsed.sdk || sdkOf(req), protocol: 'otlp' });
         if (r.errors.length) console.warn('[otlp] rejected events:', r.errors.slice(0, 3));
         if (/json/i.test(req.headers['content-type'] || '')) return send(res, 200, { partialSuccess: r.errors.length ? { rejectedSpans: r.errors.length, errorMessage: r.errors[0].message } : {} });
         res.writeHead(200, { 'Content-Type': 'application/x-protobuf' }); return res.end(); // 空 ExportTraceServiceResponse
       }
-      if (p === '/api/public/lnv/config' && req.method === 'GET') return send(res, 200, remoteConfig(a));
+      if (p === '/api/public/lnv/config' && req.method === 'GET') return send(res, 200, await remoteConfig(a));
       if (p === '/api/public/projects' && req.method === 'GET') return send(res, 200, { data: [{ id: a.id, name: a.name, metadata: { owner: a.owner, org: a.org } }] });
       if (p.startsWith('/api/public/traces/') && req.method === 'GET') {
-        const row = store.getTraceRow(decodeURIComponent(p.slice('/api/public/traces/'.length)));
+        const row = await store.getTraceRow(decodeURIComponent(p.slice('/api/public/traces/'.length)));
         if (!row || row.agent_id !== a.id) return fail(res, 404, 'trace not found');
         return send(res, 200, JSON.parse(row.data));
       }
@@ -201,57 +228,75 @@ function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname, '..', 
 
     /* ===== 门户 API ===== */
     if (p.startsWith('/api/')) {
+      /* ----- 门户登录 ----- */
+      if (p === '/api/session' && req.method === 'GET') return send(res, 200, { required: !!password, authenticated: authed(req) });
+      if (p === '/api/login' && req.method === 'POST') {
+        if (!password) return send(res, 200, { ok: true });
+        const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+        const f = fails.get(ip) || { n: 0, until: 0 };
+        if (f.until > Date.now()) return fail(res, 429, '尝试次数过多，请稍后再试');
+        const b = await readJson(req);
+        const x = Buffer.from(crypto.createHash('sha256').update(String(b.password || '')).digest()), y = Buffer.from(crypto.createHash('sha256').update(password).digest());
+        if (!crypto.timingSafeEqual(x, y)) { f.n++; if (f.n >= 5) { f.until = Date.now() + 60e3; f.n = 0; } fails.set(ip, f); return fail(res, 401, '访问密码不正确'); }
+        fails.delete(ip);
+        const exp = Date.now() + SESSION_DAYS * 864e5;
+        return send(res, 200, { ok: true }, { 'Set-Cookie': `tk_session=${encodeURIComponent(sign(exp))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${secureCookie(req)}` });
+      }
+      if (p === '/api/logout' && req.method === 'POST') return send(res, 200, { ok: true }, { 'Set-Cookie': `tk_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureCookie(req)}` });
+      if (!authed(req)) return fail(res, 401, 'AUTH_REQUIRED');
+
       const v = viewer(req, url);
-      if (p === '/api/bootstrap' && req.method === 'GET') return send(res, 200, bootstrap(v, Math.min(5000, +url.searchParams.get('limit') || 2000)));
-      if (p === '/api/events' && req.method === 'GET') {
-        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-        res.write(`event: hello\ndata: {"version":"${VERSION}"}\n\n`);
-        clients.add(res); const ka = setInterval(() => res.write(': ka\n\n'), 25000);
-        req.on('close', () => { clearInterval(ka); clients.delete(res); }); return;
+      if (p === '/api/bootstrap' && req.method === 'GET') return send(res, 200, await bootstrap(v, Math.min(5000, +url.searchParams.get('limit') || 2000)));
+      // 轮询：自 since 以来新到达 / 更新的 Trace（替代 SSE，兼容 Serverless）
+      if (p === '/api/changes' && req.method === 'GET') {
+        const since = Number(url.searchParams.get('since')) || Date.now();
+        const all = await store.agents(); const visible = all.filter(a => canSee(v, a)).map(a => a.id);
+        const rows = await db.query('SELECT id, agent_id, updated_at FROM traces WHERE updated_at>? AND agent_id = ANY(?) ORDER BY updated_at DESC LIMIT 200', [since, visible]);
+        return send(res, 200, { now: Date.now(), items: rows.map(r => ({ id: r.id, agent: r.agent_id })) });
       }
       if (p.startsWith('/api/traces/') && req.method === 'GET') {
-        const row = store.getTraceRow(decodeURIComponent(p.slice('/api/traces/'.length)));
+        const row = await store.getTraceRow(decodeURIComponent(p.slice('/api/traces/'.length)));
         if (!row) return fail(res, 404, 'trace not found');
-        const a = store.agent(row.agent_id); if (!a || !canSee(v, a)) return fail(res, 403, 'forbidden');
+        const a = await store.agent(row.agent_id); if (!a || !canSee(v, a)) return fail(res, 403, 'forbidden');
         return send(res, 200, JSON.parse(row.data));
       }
-      if (p === '/api/agents' && req.method === 'GET') return send(res, 200, store.agents().map(a => agentDto(a, v)));
+      if (p === '/api/agents' && req.method === 'GET') return send(res, 200, (await store.agents()).map(a => agentDto(a, v)));
       if (p === '/api/agents' && req.method === 'POST') {
         const b = await readJson(req);
         const name = String(b.name || '').trim().slice(0, 60) || '未命名 Agent';
         const id = 'agt_' + crypto.randomBytes(4).toString('hex');
         const k = genKeys(); const model = String(b.model || 'gpt-4o'); const scen = String(b.scenario || 'default').slice(0, 60);
-        db.prepare(`INSERT INTO agents(id,name,org,owner,mode,avg_in,avg_out,mix,scen,callers,public_key,secret_key,created_at,seeded) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)`)
-          .run(id, name, String(b.org || '未分配').slice(0, 60), v.user, b.mode === 'B' ? 'B' : 'A', 2600, 800, JSON.stringify({ [model]: 1 }), JSON.stringify({ [scen]: 1 }), JSON.stringify({ 'SDK 示例脚本': 1 }), k.publicKey, k.secretKey, Date.now());
-        const cfg = store.getKV('cfg'); cfg.promptOn = { ...(cfg.promptOn || {}), [id]: false }; store.setKV('cfg', cfg);
-        return send(res, 201, { agent: agentDto(store.agent(id), v), project: 'proj-' + id.slice(4, 8), agentKey: k.secretKey, publicKey: k.publicKey, secretKey: k.secretKey });
+        await db.query(`INSERT INTO agents(id,name,org,owner,mode,avg_in,avg_out,mix,scen,callers,public_key,secret_key,created_at,seeded) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
+          [id, name, String(b.org || '未分配').slice(0, 60), v.user, b.mode === 'B' ? 'B' : 'A', 2600, 800, JSON.stringify({ [model]: 1 }), JSON.stringify({ [scen]: 1 }), JSON.stringify({ 'SDK 示例脚本': 1 }), k.publicKey, k.secretKey, Date.now()]);
+        const cfg = await store.getKV('cfg'); cfg.promptOn = { ...(cfg.promptOn || {}), [id]: false }; await store.setKV('cfg', cfg);
+        return send(res, 201, { agent: agentDto(await store.agent(id), v), project: 'proj-' + id.slice(4, 8), agentKey: k.secretKey, publicKey: k.publicKey, secretKey: k.secretKey });
       }
       let m;
       if ((m = /^\/api\/agents\/([^/]+)\/credentials$/.exec(p)) && req.method === 'GET') {
-        const a = store.agent(decodeURIComponent(m[1])); if (!a) return fail(res, 404, 'agent not found'); if (!canSee(v, a)) return fail(res, 403, 'forbidden');
+        const a = await store.agent(decodeURIComponent(m[1])); if (!a) return fail(res, 404, 'agent not found'); if (!canSee(v, a)) return fail(res, 403, 'forbidden');
         return send(res, 200, { agentId: a.id, agentKey: a.secret_key, publicKey: a.public_key, secretKey: a.secret_key });
       }
       if ((m = /^\/api\/agents\/([^/]+)\/rotate-key$/.exec(p)) && req.method === 'POST') {
-        const a = store.agent(decodeURIComponent(m[1])); if (!a) return fail(res, 404, 'agent not found'); if (!canSee(v, a)) return fail(res, 403, 'forbidden');
-        const k = genKeys(); db.prepare('UPDATE agents SET public_key=?, secret_key=? WHERE id=?').run(k.publicKey, k.secretKey, a.id);
+        const a = await store.agent(decodeURIComponent(m[1])); if (!a) return fail(res, 404, 'agent not found'); if (!canSee(v, a)) return fail(res, 403, 'forbidden');
+        const k = genKeys(); await db.query('UPDATE agents SET public_key=?, secret_key=? WHERE id=?', [k.publicKey, k.secretKey, a.id]);
         return send(res, 200, { agentId: a.id, agentKey: k.secretKey, publicKey: k.publicKey, secretKey: k.secretKey });
       }
       if (p === '/api/config' && req.method === 'PUT') {
         if (v.role !== 'admin') return fail(res, 403, '需要平台管理者角色');
-        const b = await readJson(req); const cfg = store.getKV('cfg');
+        const b = await readJson(req); const cfg = await store.getKV('cfg');
         if (b.sampleRate != null) cfg.sampleRate = Math.max(0, Math.min(100, Number(b.sampleRate) || 0));
         if (b.redact) cfg.redact = { ...cfg.redact, ...b.redact };
         if (b.promptOn) cfg.promptOn = { ...cfg.promptOn, ...b.promptOn };
-        store.setKV('cfg', cfg); return send(res, 200, cfg);
+        await store.setKV('cfg', cfg); return send(res, 200, cfg);
       }
       if (p === '/api/alerts' && req.method === 'PUT') {
         if (v.role !== 'admin') return fail(res, 403, '需要平台管理者角色');
-        const b = await readJson(req); const al = { ...store.getKV('alerts'), ...b }; store.setKV('alerts', al); return send(res, 200, al);
+        const b = await readJson(req); const al = { ...(await store.getKV('alerts')), ...b }; await store.setKV('alerts', al); return send(res, 200, al);
       }
       if (p === '/api/demo/run' && req.method === 'POST') {
-        const b = await readJson(req); const a = store.agent(String(b.agentId || ''));
+        const b = await readJson(req); const a = await store.agent(String(b.agentId || ''));
         if (!a) return fail(res, 404, 'agent not found'); if (!canSee(v, a)) return fail(res, 403, 'forbidden');
-        return send(res, 200, demoRun(a));
+        return send(res, 200, await demoRun(a));
       }
       return fail(res, 404, 'not found');
     }
@@ -267,22 +312,35 @@ function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname, '..', 
     });
   }
 
-  const server = http.createServer((req, res) => {
-    handle(req, res).catch(e => { console.error('[error]', req.method, req.url, e); if (!res.headersSent) fail(res, e.status || 500, e.status ? e.message : 'internal error'); else res.end(); });
-  });
-  server.store = store; server.ingestor = ingestor;
-  server.on('close', () => { for (const c of clients) c.end(); try { db.close(); } catch { } });
+  async function handler(req, res) {
+    try { await handle(req, res); }
+    catch (e) { console.error('[error]', req.method, req.url, e); if (!res.headersSent) fail(res, e.status || 500, e.status ? e.message : 'internal error'); else res.end(); }
+  }
+  handler.ready = async () => { await ready(); return { db, store, ingestor }; };
+  handler.close = async () => { if (readyP) { try { await readyP; await db.close(); } catch { } } };
+  return handler;
+}
+
+/** 本地运行：包装成 http.Server */
+function createApp(opts) {
+  const handler = createHandler(opts);
+  const server = http.createServer(handler);
+  server.handler = handler;
+  server.on('close', () => { handler.close(); });
   return server;
 }
 
 if (require.main === module) {
   const port = Number(process.env.PORT || 8080), host = process.env.HOST || '0.0.0.0';
-  createApp().listen(port, host, () => {
-    console.log(`\n  Agent Token 观测平台 v${VERSION}`);
-    console.log(`  门户:            http://localhost:${port}/`);
-    console.log(`  Langfuse Host:   http://localhost:${port}   (LANGFUSE_HOST / LANGFUSE_BASE_URL)`);
-    console.log(`  OTLP Endpoint:   http://localhost:${port}/api/public/otel/v1/traces\n`);
-  });
+  const server = createApp();
+  server.handler.ready().then(({ db }) => {
+    server.listen(port, host, () => {
+      console.log(`\n  Agent Token 观测平台 v${VERSION}（数据库：${db.kind === 'postgres' ? 'Postgres' : 'PGlite 本地'}${process.env.PORTAL_PASSWORD ? '，已启用访问密码' : ''}）`);
+      console.log(`  门户:            http://localhost:${port}/`);
+      console.log(`  Langfuse Host:   http://localhost:${port}   (LANGFUSE_HOST / LANGFUSE_BASE_URL)`);
+      console.log(`  OTLP Endpoint:   http://localhost:${port}/api/public/otel/v1/traces\n`);
+    });
+  }).catch(e => { console.error('数据库初始化失败：', e); process.exit(1); });
 }
 
-module.exports = { createApp };
+module.exports = { createApp, createHandler };

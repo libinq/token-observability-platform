@@ -535,6 +535,12 @@ tr.new td{background:var(--row-new)}
 .spike{display:flex;gap:12px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--sep2)}
 .spike:last-child{border-bottom:0}
 .spike .si{width:30px;height:30px;border-radius:9px;background:var(--warn-bg);border:1px solid rgba(245,158,11,.25);color:var(--warn-ink);display:grid;place-items:center;font-weight:700;flex:none}
+.login-sheet{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:var(--bg);background-image:radial-gradient(60% 50% at 50% 0%,var(--accent-tint),transparent 70%)}
+.login-card{width:min(360px,90vw);background:var(--surface);border-radius:22px;box-shadow:var(--shadow-lg);padding:32px 28px;text-align:center}
+.login-card h2{margin:0;font-size:22px;letter-spacing:-.02em}.login-card p{margin:6px 0 20px}
+.login-card input{width:100%;border:0;border-radius:11px;padding:11px 14px;background:var(--fill);outline:none;font-size:15px;margin-bottom:8px}
+.login-card input:focus{box-shadow:0 0 0 3px var(--accent-tint),0 0 0 1px var(--accent)}
+.login-err{min-height:20px;color:var(--err-ink);font-size:13px;margin-bottom:8px}
 .toast{
   position:fixed;bottom:28px;left:50%;transform:translate(-50%,12px);background:var(--tip-bg);
   backdrop-filter:blur(20px);border:1px solid rgba(56,189,248,.28);color:#F8FAFC;
@@ -641,8 +647,9 @@ tr.new td{background:var(--row-new)}
         <span class="live-val" id="liveEvRate">— trace/h</span>
       </div>
       <div class="live-spark" id="liveSpark"></div>
-      <div class="sub"><span class="dot"></span>Langfuse 兼容采集 · SQLite</div>
+      <div class="sub"><span class="dot"></span>Langfuse 兼容采集 · Postgres</div>
       <div class="demo">B/S · 实时遥测数据（含演示种子）</div>
+      <button class="btn sm" id="logoutBtn" onclick="logout()" style="display:none;margin-top:10px;width:100%">退出登录</button>
     </div>
   </aside>
   <main class="main" id="main">
@@ -675,7 +682,8 @@ tr.new td{background:var(--row-new)}
 /* ============================================================
  * 数据层（B/S 架构）：所有数据来自后端 API
  *   GET  /api/bootstrap      视图数据（Agent、日汇总、Trace 明细、远程配置）
- *   GET  /api/events         SSE 实时推送（新 Trace 到达）
+ *   GET  /api/changes        轮询新到达的 Trace（兼容 Serverless 部署）
+ *   POST /api/login          门户访问密码登录（服务端设置了 PORTAL_PASSWORD 时）
  *   POST /api/agents         注册 Agent 并签发 Key
  *   POST /api/demo/run       示例调用（经由真实采集管线）
  *   PUT  /api/config|alerts  SDK 远程配置 / 告警规则
@@ -699,6 +707,7 @@ const API={
   async req(method,path,body){
     const r=await fetch(path,{method,headers:{'Content-Type':'application/json','X-Role':(typeof S!=='undefined'?S.role:'owner')},body:body?JSON.stringify(body):undefined});
     const j=await r.json().catch(()=>({}));
+    if(r.status===401&&j.message==='AUTH_REQUIRED'){showLogin();throw Object.assign(new Error('需要登录'),{auth:true})}
     if(!r.ok)throw new Error(j.message||('HTTP '+r.status));
     return j;
   },
@@ -714,24 +723,45 @@ async function loadData(){
   DAILY=d.daily;HEALTH=d.health||{};
   TRACES=d.traces.map(t=>({...t,ts:new Date(t.ts)}));TRACES.sort((x,y)=>y.ts-x.ts);
   S.cfg=d.cfg;S.cfg.promptOn=S.cfg.promptOn||{};S.alerts=d.alerts;
+  LAST_SYNC=d.sync||Date.now();AUTH_ON=!!d.auth;
 }
-/* 实时：新 Trace 到达时刷新数据（SDK 接入向导运行中不打断动画） */
-let liveTimer=null,liveSrc=null;
+/* 实时：轮询新到达的 Trace，有更新时刷新数据（SDK 接入向导运行中不打断动画；页面在后台时暂停） */
+let LAST_SYNC=Date.now(),AUTH_ON=false,liveTimer=null,polling=false;
 function startLive(){
-  if(!window.EventSource)return;
-  liveSrc=new EventSource('/api/events');
-  liveSrc.addEventListener('traces',e=>{
-    let n=0;try{n=JSON.parse(e.data).items.length}catch(_){}
-    clearTimeout(liveTimer);liveTimer=setTimeout(async()=>{
-      if(S.running)return;
-      const drawerOpen=document.getElementById('drawer').classList.contains('show');
-      await loadData().catch(()=>{});
-      updateSysPill();renderNav();
-      if(!drawerOpen&&S.page!=='sdk')render();
-      toast(`实时：收到 ${n} 条新 Trace`);
-    },600);
-  });
+  clearInterval(liveTimer);
+  liveTimer=setInterval(async()=>{
+    if(polling||document.hidden||S.running)return;polling=true;
+    try{
+      const r=await API.get('/api/changes?since='+LAST_SYNC);
+      if(r.items&&r.items.length){
+        const drawerOpen=document.getElementById('drawer').classList.contains('show');
+        await loadData();updateSysPill();renderNav();
+        if(!drawerOpen&&S.page!=='sdk')render();
+        toast(`实时：收到 ${r.items.length} 条新 Trace`);
+      }else LAST_SYNC=Math.max(LAST_SYNC,(r.now||Date.now())-5000);
+    }catch(e){}finally{polling=false}
+  },8000);
 }
+/* 门户访问密码登录 */
+function showLogin(){
+  if(document.getElementById('loginSheet'))return;
+  clearInterval(liveTimer);
+  const el=document.createElement('div');el.id='loginSheet';el.className='login-sheet';
+  el.innerHTML=`<form class="login-card" autocomplete="on"><div class="logo-mark" style="width:52px;height:52px;border-radius:14px;margin:0 auto 14px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:26px;height:26px"><path d="M3 12h3l3-7 4 14 3-7h5"/></svg></div>
+    <h2>Token 观测平台</h2><p class="muted">请输入访问密码</p>
+    <input type="password" id="loginPw" placeholder="访问密码" autocomplete="current-password" required>
+    <div class="login-err" id="loginErr"></div>
+    <button class="btn pri" type="submit" style="width:100%;padding:10px">进入门户</button></form>`;
+  document.body.appendChild(el);
+  const f=el.querySelector('form'),pw=el.querySelector('#loginPw'),er=el.querySelector('#loginErr');
+  setTimeout(()=>pw.focus(),50);
+  f.onsubmit=async e=>{e.preventDefault();er.textContent='';
+    const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw.value})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){er.textContent=j.message||'登录失败';pw.select();return}
+    el.remove();boot();};
+}
+async function logout(){await fetch('/api/logout',{method:'POST'});location.reload()}
 
 /* ============================================================
  * 状态
@@ -1352,7 +1382,7 @@ async function runDemo(b,a){
   hlLayers(['exp'],['otlp']);node(3);
   P(`[exporter] POST ${esc(location.origin)}/api/public/ingestion · ${demo.events} events → 207 Multi-Status (${demo.result.successes} ok / ${demo.result.errors.length} err)`);await sleep(550);
   P('[collector] Key 鉴权 ✓ · 补齐标签 ✓ · 服务端脱敏 / 采样复核 ✓','b');await sleep(650);
-  node(4);P(`[storage] trace ${tr.id} → SQLite lf_traces / lf_obs (+${tr.spans.length-1} observations)`,'b');await sleep(650);
+  node(4);P(`[storage] trace ${tr.id} → Postgres lf_traces / lf_obs (+${tr.spans.length-1} observations)`,'b');await sleep(650);
   node(5);P(`[analytics] 聚合：agent=${a.id} · model=${model} · scenario=${scen} · day=${dlab(NOW)}`,'b');await sleep(550);
   node(6);P('[portal] 首条 Trace 已可见 ✔','w');await sleep(300);
   nodes[6].className='fnode ok';conduits.forEach(c=>c.className='fconduit ok');hlLayers([],[]);
@@ -1863,14 +1893,17 @@ mq.addEventListener('change',()=>{if(document.documentElement.dataset.theme==='a
 applyTheme(store.get('tk-theme')||'dark');
 document.getElementById('main').addEventListener('scroll',e=>document.getElementById('topbar').classList.toggle('scrolled',e.target.scrollTop>40));
 
-(async function boot(){
+async function boot(){
   try{S.role=(store.get('tk-role')==='admin')?'admin':'owner';document.getElementById('roleSel').value=S.role}catch(e){}
   document.getElementById('content').innerHTML='<div class="card anim-in" style="padding:40px;text-align:center"><div class="muted">正在连接观测平台后端…</div></div>';
   try{await loadData()}catch(e){
-    document.getElementById('content').innerHTML=`<div class="card lockpage anim-in"><div style="font-size:40px">⚠️</div><h3>无法连接后端服务</h3><p>${esc(e.message)}<br>请确认服务已启动：<span class="mono">npm start</span>，然后刷新页面。</p></div>`;return;
+    if(e.auth){document.getElementById('content').innerHTML='';return}
+    document.getElementById('content').innerHTML=`<div class="card lockpage anim-in"><div style="font-size:40px">⚠️</div><h3>无法连接后端服务</h3><p>${esc(e.message)}<br>请稍后刷新页面重试。</p></div>`;return;
   }
+  const lo=document.getElementById('logoutBtn');if(lo)lo.style.display=AUTH_ON?'':'none';
   render();startLive();
-})();
+}
+boot();
 </script>
 </body>
 </html>

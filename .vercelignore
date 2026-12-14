@@ -1,0 +1,11 @@
+data/
+test/
+docs/
+examples/
+sdk/
+Dockerfile
+docker-compose.yml
+.dockerignore
+.claude/
+node_modules/
+.env*

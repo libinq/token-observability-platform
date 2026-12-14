@@ -5,4 +5,6 @@ services:
     volumes: ["./data:/data"]
     environment:
       - SEED=true   # 首次启动写入演示数据；生产环境设为 false
+      # - DATABASE_URL=postgresql://user:pass@host:5432/db   # 使用外部 Postgres
+      # - PORTAL_PASSWORD=change-me                          # 门户访问密码
     restart: unless-stopped

@@ -88,30 +88,35 @@ function textOf(v, max = 600) {
 
 /* ---------------- 接收 Langfuse 事件 ---------------- */
 function createIngestor(store, { onTrace } = {}) {
-  const db = store.db;
-  const q = {
-    getT: db.prepare('SELECT * FROM lf_traces WHERE id=?'),
-    putT: db.prepare(`INSERT INTO lf_traces(id,agent_id,body,sdk,updated_at) VALUES(?,?,?,?,?)
-      ON CONFLICT(id) DO UPDATE SET body=excluded.body, sdk=COALESCE(excluded.sdk, lf_traces.sdk), updated_at=excluded.updated_at`),
-    getO: db.prepare('SELECT * FROM lf_obs WHERE id=?'),
-    putO: db.prepare(`INSERT INTO lf_obs(id,trace_id,agent_id,type,body,updated_at) VALUES(?,?,?,?,?,?)
-      ON CONFLICT(id) DO UPDATE SET trace_id=excluded.trace_id, type=excluded.type, body=excluded.body, updated_at=excluded.updated_at`),
-    obsOf: db.prepare('SELECT * FROM lf_obs WHERE trace_id=? ORDER BY updated_at'),
-    putScore: db.prepare('INSERT OR REPLACE INTO lf_scores(id,trace_id,agent_id,body,created_at) VALUES(?,?,?,?,?)'),
-    round: db.prepare('SELECT COUNT(*) n FROM traces WHERE session=? AND ts<? AND id<>?'),
-    log: db.prepare('INSERT INTO ingest_log(agent_id,ts,protocol,sdk,events,errors) VALUES(?,?,?,?,?,?)'),
-  };
+  const Q = c => ({
+    getT: id => c.one('SELECT * FROM lf_traces WHERE id=?', [id]),
+    putT: (id, agentId, body, sdk, now) => c.query(`INSERT INTO lf_traces(id,agent_id,body,sdk,updated_at) VALUES(?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET body=excluded.body, sdk=COALESCE(excluded.sdk, lf_traces.sdk), updated_at=excluded.updated_at`, [id, agentId, body, sdk, now]),
+    getO: id => c.one('SELECT * FROM lf_obs WHERE id=?', [id]),
+    putO: (id, traceId, agentId, type, body, ts) => c.query(`INSERT INTO lf_obs(id,trace_id,agent_id,type,body,updated_at) VALUES(?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET trace_id=excluded.trace_id, type=excluded.type, body=excluded.body, updated_at=excluded.updated_at`, [id, traceId, agentId, type, body, ts]),
+    obsOf: traceId => c.query('SELECT * FROM lf_obs WHERE trace_id=? ORDER BY updated_at, id', [traceId]),
+    putScore: (id, traceId, agentId, body, now) => c.query(`INSERT INTO lf_scores(id,trace_id,agent_id,body,created_at) VALUES(?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET trace_id=excluded.trace_id, body=excluded.body, created_at=excluded.created_at`, [id, traceId, agentId, body, now]),
+    round: async (session, ts, id) => (await c.one('SELECT COUNT(*)::int n FROM traces WHERE session=? AND ts<? AND id<>?', [session, ts, id])).n,
+    log: (agentId, now, protocol, sdk, ok, err) => c.query('INSERT INTO ingest_log(agent_id,ts,protocol,sdk,events,errors) VALUES(?,?,?,?,?,?)', [agentId, now, protocol, sdk, ok, err]),
+  });
 
   /**
    * @param agent   由 Key 鉴权得到的 Agent（归属不可被上报方改写）
    * @param events  Langfuse ingestion 事件数组 [{id,type,timestamp,body}]
    */
-  function ingest(agent, events, { sdk = null, protocol = 'langfuse-ingestion' } = {}) {
-    const cfg = store.getKV('cfg');
+  async function ingest(agent, events, { sdk = null, protocol = 'langfuse-ingestion' } = {}) {
+    const cfg = await store.getKV('cfg');
     const successes = [], errors = [], touched = new Set();
     const now = Date.now();
-    store.tx(() => {
-      for (const ev of Array.isArray(events) ? events : []) {
+    const list = Array.isArray(events) ? events : [];
+    await store.tx(async c => {
+      const q = Q(c);
+      // 按 trace 加事务级锁（排序后加锁，避免死锁），防止并发上报同一 trace 时重复计数
+      const lockIds = [...new Set(list.map(ev => ev && ev.body && (ev.type === 'trace-create' ? ev.body.id : ev.body.traceId)).filter(Boolean).map(String))].sort();
+      for (const id of lockIds) await c.query('SELECT pg_advisory_xact_lock(hashtext(?))', [id]);
+      for (const ev of list) {
         const evId = ev && ev.id || crypto.randomUUID();
         try {
           if (!ev || typeof ev.type !== 'string' || !ev.body || typeof ev.body !== 'object') throw new Error('invalid event');
@@ -119,14 +124,14 @@ function createIngestor(store, { onTrace } = {}) {
           if (type === 'trace-create') {
             if (!body.id) body.id = crypto.randomUUID();
             if (!body.timestamp) body.timestamp = ev.timestamp || new Date().toISOString();
-            const old = q.getT.get(body.id);
+            const old = await q.getT(body.id);
             if (old && old.agent_id !== agent.id) throw new Error('trace belongs to another agent');
             applyPolicy(body, contentPolicy(cfg, agent.id, body.id), cfg);
             const merged = mergeBody(old && JSON.parse(old.body), body);
-            q.putT.run(body.id, agent.id, JSON.stringify(merged), sdk, now);
+            await q.putT(body.id, agent.id, JSON.stringify(merged), sdk, now);
             touched.add(body.id);
           } else if (type === 'score-create') {
-            q.putScore.run(body.id || evId, body.traceId || null, agent.id, JSON.stringify(body), now);
+            await q.putScore(body.id || evId, body.traceId || null, agent.id, JSON.stringify(body), now);
           } else if (type === 'sdk-log') {
             // 忽略 SDK 日志
           } else {
@@ -134,7 +139,7 @@ function createIngestor(store, { onTrace } = {}) {
             if (!m) throw new Error('unsupported event type: ' + type);
             let obsType = m[1] === 'observation' ? String(body.type || 'span').toLowerCase() : m[1];
             if (!body.id) body.id = crypto.randomUUID();
-            const old = q.getO.get(body.id);
+            const old = await q.getO(body.id);
             if (old && old.agent_id !== agent.id) throw new Error('observation belongs to another agent');
             const traceId = body.traceId || (old && old.trace_id) || body.id;
             if (old && m[2] === 'update' && obsType === 'span' && old.type && old.type !== 'span') obsType = old.type; // span-update 不覆盖类型
@@ -142,10 +147,10 @@ function createIngestor(store, { onTrace } = {}) {
             applyPolicy(body, contentPolicy(cfg, agent.id, traceId), cfg);
             const merged = mergeBody(old && JSON.parse(old.body), body);
             merged.traceId = traceId;
-            q.putO.run(body.id, traceId, agent.id, obsType, JSON.stringify(merged), old ? old.updated_at : now);
+            await q.putO(body.id, traceId, agent.id, obsType, JSON.stringify(merged), old ? old.updated_at : now);
             // 观察到的 trace 不存在时，自动建一个（与 Langfuse 行为一致）
-            const t = q.getT.get(traceId);
-            if (!t) q.putT.run(traceId, agent.id, JSON.stringify({ id: traceId, timestamp: merged.startTime, __policy: contentPolicy(cfg, agent.id, traceId) }), sdk, now);
+            const t = await q.getT(traceId);
+            if (!t) await q.putT(traceId, agent.id, JSON.stringify({ id: traceId, timestamp: merged.startTime, __policy: contentPolicy(cfg, agent.id, traceId) }), sdk, now);
             else if (t.agent_id !== agent.id) throw new Error('trace belongs to another agent');
             touched.add(traceId);
           }
@@ -154,18 +159,19 @@ function createIngestor(store, { onTrace } = {}) {
           errors.push({ id: evId, status: 400, message: e.message });
         }
       }
-      for (const id of touched) rebuild(agent, id);
-      q.log.run(agent.id, now, protocol, sdk, successes.length, errors.length);
+      for (const id of touched) await rebuild(agent, id, c);
+      await q.log(agent.id, now, protocol, sdk, successes.length, errors.length);
     });
     if (onTrace) for (const id of touched) onTrace(id, agent.id);
     return { successes, errors, traceIds: [...touched] };
   }
 
   /** 将 Langfuse trace + observations 转成门户使用的 Trace（含 span 树），并增量更新日汇总 */
-  function rebuild(agent, traceId) {
-    const tr = q.getT.get(traceId); if (!tr) return null;
+  async function rebuild(agent, traceId, c) {
+    const q = Q(c);
+    const tr = await q.getT(traceId); if (!tr) return null;
     const tb = JSON.parse(tr.body);
-    const obs = q.obsOf.all(traceId).map(r => ({ type: r.type, ...JSON.parse(r.body) }));
+    const obs = (await q.obsOf(traceId)).map(r => ({ type: r.type, ...JSON.parse(r.body) }));
     const meta = tb.metadata && typeof tb.metadata === 'object' ? tb.metadata : {};
     const tags = Array.isArray(tb.tags) ? tb.tags : [];
     const tagVal = p => { const t = tags.find(x => typeof x === 'string' && x.startsWith(p + ':')); return t ? t.slice(p.length + 1) : null; };
@@ -187,6 +193,8 @@ function createIngestor(store, { onTrace } = {}) {
     }
     const idx = new Map(); obs.forEach((o, i) => idx.set(o.id, i + 1));
     const hasChild = new Set(obs.map(o => o.parentObservationId).filter(Boolean));
+    const crossIds = [...new Set(obs.map(o => o.metadata && typeof o.metadata === 'object' && o.metadata.agent_id).filter(x => x && x !== agent.id).map(String))];
+    const known = new Set(crossIds.length ? (await c.query('SELECT id FROM agents WHERE id = ANY(?)', [crossIds])).map(r => r.id) : []);
     const spans = [{ id: 0, name: tb.name || (rootObs && rootObs.name) || agent.name, kind: 'agent', agent: agent.id, parent: null, start: 0, dur: 0, depth: 0 }];
     obs.forEach((o, i) => {
       const st = ms(o.startTime) ?? base, en = ms(o.endTime) ?? st;
@@ -197,7 +205,7 @@ function createIngestor(store, { onTrace } = {}) {
       else if (KINDS.has(om.kind) && om.kind !== 'llm') kind = om.kind;
       else kind = ({ agent: 'agent', tool: 'tool', retriever: 'retriever', embedding: 'retriever', chain: 'task', event: 'tool', guardrail: 'tool', evaluator: 'tool' })[T] || (hasChild.has(o.id) ? 'task' : 'tool');
       const s = { id: i + 1, name: o.name || T, kind, agent: agent.id, parent: idx.get(o.parentObservationId) ?? 0, start: Math.max(0, st - base), dur: Math.max(0, en - st), depth: 0, obsId: o.id };
-      if (kind === 'agent' && om.agent_id && store.agent(om.agent_id) && om.agent_id !== agent.id) { s.agent = om.agent_id; s.cross = true; }
+      if (kind === 'agent' && om.agent_id && known.has(String(om.agent_id)) && om.agent_id !== agent.id) { s.agent = om.agent_id; s.cross = true; }
       if (kind === 'llm') {
         const { inp, out } = usageOf(o);
         s.label = o.name || 'generation'; s.name = /^llm\b/i.test(s.name) ? s.name : 'llm · ' + s.name;
@@ -239,7 +247,7 @@ function createIngestor(store, { onTrace } = {}) {
     const ts = new Date(base).toISOString();
     const t = {
       id: traceId, ts, agent: agent.id, scenario, user: String(tb.userId || meta.user_id || 'anonymous'), session,
-      round: Number(meta.round) || (q.round.get(session, base, traceId).n + 1),
+      round: Number(meta.round) || ((await q.round(session, base, traceId)) + 1),
       caller: String(meta.caller || tagVal('caller') || (/lnv/i.test(sdk) ? 'SDK' : 'Langfuse SDK')),
       model: main ? main.model : 'unknown', status: sp.some(s => s.err) ? 'error' : 'ok',
       inTok: sp[0].totIn, outTok: sp[0].totOut, latency: sp[0].dur, spans: sp, ttft: main ? main.ttft : null,
@@ -249,19 +257,19 @@ function createIngestor(store, { onTrace } = {}) {
     // 增量聚合：先扣减旧贡献，再加上新贡献（同一 trace 多次上报不重复计数）
     const byModel = {}; gens.forEach(g => { byModel[g.model] = (byModel[g.model] || 0) + g.inTok + g.outTok; });
     const contrib = { day: dayKey(new Date(base)), inp: t.inTok, out: t.outTok, scen: scenario, caller: t.caller, byModel };
-    const oldRow = store.getTraceRow(traceId);
+    const oldRow = await store.getTraceRow(traceId, c);
     const oldC = oldRow && oldRow.contrib ? JSON.parse(oldRow.contrib) : null;
-    if (oldC) applyContrib(agent.id, oldC, -1);
-    applyContrib(agent.id, contrib, 1);
-    store.putTrace(t, { contrib });
+    if (oldC) await applyContrib(agent.id, oldC, -1, c);
+    await applyContrib(agent.id, contrib, 1, c);
+    await store.putTrace(t, { contrib }, c);
     return t;
   }
-  function applyContrib(agentId, c, sign) {
-    const tok = c.inp + c.out;
-    store.addDaily(agentId, c.day, 'all', '', sign * tok, sign * c.inp, sign * c.out, sign);
-    store.addDaily(agentId, c.day, 'scen', c.scen, sign * tok, 0, 0, 0);
-    store.addDaily(agentId, c.day, 'caller', c.caller, sign * tok, 0, 0, 0);
-    for (const m in c.byModel) store.addDaily(agentId, c.day, 'model', m, sign * c.byModel[m], 0, 0, 0);
+  async function applyContrib(agentId, x, sign, ex) {
+    const tok = x.inp + x.out;
+    await store.addDaily(agentId, x.day, 'all', '', sign * tok, sign * x.inp, sign * x.out, sign, ex);
+    await store.addDaily(agentId, x.day, 'scen', x.scen, sign * tok, 0, 0, 0, ex);
+    await store.addDaily(agentId, x.day, 'caller', x.caller, sign * tok, 0, 0, 0, ex);
+    for (const m in x.byModel) await store.addDaily(agentId, x.day, 'model', m, sign * x.byModel[m], 0, 0, 0, ex);
   }
 
   return { ingest, rebuild };

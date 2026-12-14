@@ -1,16 +1,12 @@
 'use strict';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const os = require('node:os');
-const path = require('node:path');
-const fs = require('node:fs');
 const { createApp } = require('../server/index.js');
 
 let server, B, creds;
-const dbPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tkobs-')), 'test.db');
 
 before(async () => {
-  server = createApp({ dbPath });
+  server = createApp({ pgliteDir: ':memory:', databaseUrl: '', password: '' });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   B = `http://127.0.0.1:${server.address().port}`;
   creds = await (await fetch(B + '/api/agents/codereview/credentials', { headers: { 'X-Role': 'owner' } })).json();
@@ -140,4 +136,32 @@ test('register agent then demo run goes through the pipeline', async () => {
   assert.equal(demo.result.errors.length, 0);
   assert.equal(demo.trace.agent, reg.agent.id);
   assert.ok(demo.trace.inTok > 0);
+});
+
+test('portal password: blocks portal API until login, SDK API unaffected', async () => {
+  const app = createApp({ pgliteDir: ':memory:', databaseUrl: '', password: 'p@ss-123' });
+  await new Promise(r => app.listen(0, '127.0.0.1', r));
+  const U = `http://127.0.0.1:${app.address().port}`;
+  try {
+    assert.equal((await fetch(U + '/api/bootstrap')).status, 401);
+    assert.deepEqual(await (await fetch(U + '/api/session')).json(), { required: true, authenticated: false });
+    assert.equal((await fetch(U + '/api/login', { method: 'POST', body: JSON.stringify({ password: 'nope' }) })).status, 401);
+    const ok = await fetch(U + '/api/login', { method: 'POST', body: JSON.stringify({ password: 'p@ss-123' }) });
+    assert.equal(ok.status, 200);
+    const cookie = ok.headers.get('set-cookie').split(';')[0];
+    assert.equal((await fetch(U + '/api/bootstrap', { headers: { cookie } })).status, 200);
+    assert.equal((await fetch(U + '/api/bootstrap', { headers: { cookie: cookie.slice(0, -3) + 'xyz' } })).status, 401);
+    // SDK 上报仍只认 Agent Key
+    assert.equal((await fetch(U + '/api/public/ingestion', { method: 'POST', body: '{"batch":[]}' })).status, 401);
+    assert.equal((await fetch(U + '/api/public/health')).status, 200);
+  } finally { await new Promise(r => app.close(r)); }
+});
+
+test('changes endpoint returns traces updated after a timestamp', async () => {
+  const since = Date.now() - 1;
+  await ingest([{ id: 'ch1', type: 'trace-create', body: { id: 'tchg', name: 'x' } }]);
+  const r = await (await fetch(B + '/api/changes?since=' + since, { headers: { 'X-Role': 'owner' } })).json();
+  assert.ok(r.items.some(x => x.id === 'tchg'));
+  const none = await (await fetch(B + '/api/changes?since=' + since, { headers: { 'X-Role': 'admin' } })).json();
+  assert.ok(none.items.length >= 1);
 });

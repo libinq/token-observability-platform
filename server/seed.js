@@ -131,16 +131,18 @@ function genKeys() {
   return { publicKey: 'pk-lnv-' + crypto.randomBytes(8).toString('hex'), secretKey: 'sk-lnv-' + crypto.randomBytes(20).toString('hex') };
 }
 
-/** 写入演示数据：6 个 Agent、30 天日汇总、近 48 小时约 300 条 Trace */
-function seed(db, store, now = new Date(), days = 30) {
+/** 写入演示数据：6 个 Agent、30 天日汇总、近 48 小时约 260 条 Trace（在调用方事务内执行，ex 为事务客户端） */
+async function seed(store, ex, now = new Date(), days = 30) {
   const AG = Object.fromEntries(SEED_AGENTS.map(a => [a.id, a]));
-  const insAgent = db.prepare(`INSERT INTO agents(id,name,org,owner,mode,avg_in,avg_out,mix,scen,callers,public_key,secret_key,created_at,seeded)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1)`);
-  for (const a of SEED_AGENTS) {
-    const k = genKeys();
-    insAgent.run(a.id, a.name, a.org, a.owner, a.mode, a.avgIn, a.avgOut, JSON.stringify(a.mix), JSON.stringify(a.scen), JSON.stringify(a.callers), k.publicKey, k.secretKey, now.getTime() - 90 * 864e5);
-  }
-  // 日汇总
+  await store.insertMany('agents', ['id', 'name', 'org', 'owner', 'mode', 'avg_in', 'avg_out', 'mix', 'scen', 'callers', 'public_key', 'secret_key', 'created_at', 'seeded'],
+    SEED_AGENTS.map(a => { const k = genKeys(); return [a.id, a.name, a.org, a.owner, a.mode, a.avgIn, a.avgOut, JSON.stringify(a.mix), JSON.stringify(a.scen), JSON.stringify(a.callers), k.publicKey, k.secretKey, now.getTime() - 90 * 864e5, 1]; }),
+    'ON CONFLICT DO NOTHING', ex);
+  // 日汇总：先在内存累加，再批量写入
+  const acc = new Map();
+  const add = (agent, day, kind, key, tok, inp, out, calls) => {
+    const k = [agent, day, kind, key].join('\u0001'); const r = acc.get(k) || [agent, day, kind, String(key), 0, 0, 0, 0];
+    r[4] += Math.round(tok); r[5] += Math.round(inp); r[6] += Math.round(out); r[7] += Math.round(calls); acc.set(k, r);
+  };
   const dates = [...Array(days)].map((_, i) => { const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (days - 1 - i)); return d; });
   SEED_AGENTS.forEach((a, ai) => {
     const r = rng(ai * 97 + 13);
@@ -152,11 +154,13 @@ function seed(db, store, now = new Date(), days = 30) {
       const inR = a.avgIn / (a.avgIn + a.avgOut); const inp = Math.round(tok * inR);
       const calls = Math.round(tok / (a.avgIn + a.avgOut));
       const day = dayKey(d);
-      store.addDaily(a.id, day, 'all', '', tok, inp, tok - inp, calls);
+      add(a.id, day, 'all', '', tok, inp, tok - inp, calls);
       for (const [kind, mix] of [['model', a.mix], ['scen', a.scen], ['caller', a.callers]])
-        for (const k in mix) store.addDaily(a.id, day, kind, k, Math.round(tok * mix[k]), 0, 0, 0);
+        for (const k in mix) add(a.id, day, kind, k, Math.round(tok * mix[k]), 0, 0, 0);
     });
   });
+  await store.insertMany('daily', ['agent_id', 'day', 'kind', 'key', 'tok', 'inp', 'outp', 'calls'], [...acc.values()],
+    'ON CONFLICT(agent_id,day,kind,key) DO UPDATE SET tok=daily.tok+excluded.tok, inp=daily.inp+excluded.inp, outp=daily.outp+excluded.outp, calls=daily.calls+excluded.calls', ex);
   // Trace 明细
   const R = rng(20261211);
   const w = {}; SEED_AGENTS.forEach(a => w[a.id] = a.base); const tot = Object.values(w).reduce((s, x) => s + x, 0); for (const k in w) w[k] /= tot;
@@ -167,10 +171,12 @@ function seed(db, store, now = new Date(), days = 30) {
     let ts = now.getTime() - Math.floor(R() * 47 * 3600e3); const rounds = 1 + Math.floor(R() * R() * 6);
     for (let k = 1; k <= rounds; k++) { traces.push(makeTrace(R, a, AG, new Date(ts), { user, scenario, session, round: k, caller })); ts += Math.floor(40e3 + R() * 240e3); }
   }
-  for (const t of traces) if (new Date(t.ts) <= now) store.putTrace(t, { seeded: true });
+  const t0 = Date.now();
+  await store.insertMany('traces', ['id', 'agent_id', 'ts', 'session', 'data', 'contrib', 'created_at', 'updated_at', 'seeded'],
+    traces.filter(t => new Date(t.ts) <= now).map(t => [t.id, t.agent, Date.parse(t.ts), t.session, JSON.stringify(t), null, t0, 0, 1]), 'ON CONFLICT DO NOTHING', ex);
   // 默认配置
-  store.setKV('cfg', { sampleRate: 10, promptOn: { vetra: false, codereview: true, procure: false, marketing: false, contract: false, cs: false }, redact: { phone: true, email: true, idcard: true, apikey: true } });
-  store.setKV('alerts', { spike: true, single: true, p99: true, err: false });
+  await store.setKV('cfg', { sampleRate: 10, promptOn: { vetra: false, codereview: true, procure: false, marketing: false, contract: false, cs: false }, redact: { phone: true, email: true, idcard: true, apikey: true } }, ex);
+  await store.setKV('alerts', { spike: true, single: true, p99: true, err: false }, ex);
 }
 
 module.exports = { seed, makeTrace, finalizeSpans, rng, hex, pickW, genKeys, dayKey, ENGINE, ME, PROMPTS, TASKS };
