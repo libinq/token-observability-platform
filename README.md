@@ -61,6 +61,7 @@ npx vercel deploy --prod
 - 静态门户由 Vercel 托管（`public/`），所有 `/api/*` 由 `api/index.js` 这一个 Serverless 函数处理（复用 `server/index.js`）
 - 首次请求时自动建表并写入演示数据
 - 门户与门户 API 需要访问密码；SDK 上报接口 `/api/public/*` 仍只用各 Agent 的 Key 鉴权
+- 项目已关联本 GitHub 仓库：推送到 `main` 自动部署到生产环境，推送到其他分支生成预览部署
 
 ---
 
