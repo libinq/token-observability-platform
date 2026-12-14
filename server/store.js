@@ -31,6 +31,11 @@ const SCHEMA = [
     id BIGSERIAL PRIMARY KEY, agent_id TEXT, ts BIGINT, protocol TEXT, sdk TEXT, events INTEGER, errors INTEGER)`,
   'CREATE INDEX IF NOT EXISTS ix_ingest_agent ON ingest_log(agent_id, ts DESC)',
   'CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT)',
+  // 门户账号
+  `CREATE TABLE IF NOT EXISTS users(
+    username TEXT PRIMARY KEY, display_name TEXT, role TEXT NOT NULL, pw_hash TEXT NOT NULL,
+    token_ver INTEGER NOT NULL DEFAULT 0, disabled INTEGER NOT NULL DEFAULT 0, created_at BIGINT NOT NULL, last_login BIGINT)`,
+  'CREATE INDEX IF NOT EXISTS ix_agents_owner ON agents(owner)',
 ];
 
 async function migrate(db) {

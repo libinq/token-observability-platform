@@ -11,7 +11,8 @@ const zlib = require('node:zlib');
 const crypto = require('node:crypto');
 const { connect } = require('./db');
 const { migrate, createStore } = require('./store');
-const { seed, makeTrace, rng, hex, genKeys, dayKey, ME, PROMPTS } = require('./seed');
+const { seed, makeTrace, rng, hex, genKeys, dayKey, DEMO_OWNER, PROMPTS } = require('./seed');
+const { createAuth, userDto, validateUsername, validateRole, validatePassword, ROLES } = require('./auth');
 const { createIngestor } = require('./ingest');
 const { parseOtlp } = require('./otlp');
 
@@ -23,25 +24,40 @@ const BASE_MODELS = {
 };
 const EXTRA_COLORS = ['var(--s6)', 'var(--s8)', '#8b5cf6', '#14b8a6', '#f59e0b', '#ec4899', '#22c55e', '#64748b'];
 
+/** 账号表为空时的初始账号：密码只从环境变量读取，不写入代码 */
+function initUsersFromEnv(env = process.env) {
+  const out = [];
+  if (env.INIT_ADMIN_PASSWORD) out.push({ username: env.INIT_ADMIN_USER || 'admin', name: env.INIT_ADMIN_USER || 'admin', role: 'sysadmin', password: env.INIT_ADMIN_PASSWORD });
+  if (env.INIT_DEMO_PASSWORD) out.push({ username: env.DEMO_OWNER || DEMO_OWNER, name: env.DEMO_OWNER || DEMO_OWNER, role: 'admin', password: env.INIT_DEMO_PASSWORD });
+  return out;
+}
+
 /**
  * 创建请求处理器（与运行环境无关）。首次请求时惰性连接数据库、建表、写入演示数据。
  * @param {object} o
  * @param {string} [o.databaseUrl]  Postgres 连接串；为空时使用嵌入式 PGlite
  * @param {string} [o.pgliteDir]    PGlite 数据目录（':memory:' 为内存库）
  * @param {boolean} [o.doSeed]      空库时写入演示数据
- * @param {string} [o.password]     门户访问密码（为空则不启用登录）
+ * @param {string} [o.demoOwner]    演示数据归属的账号
+ * @param {Array}  [o.users]        账号表为空时创建的初始账号 [{username,name,role,password}]；
+ *                                  默认取环境变量 INIT_ADMIN_PASSWORD（admin，系统管理员）与 INIT_DEMO_PASSWORD（演示账号，平台管理者）
  */
-function createHandler({ databaseUrl, pgliteDir, doSeed = process.env.SEED !== 'false', password = process.env.PORTAL_PASSWORD || '', sessionSecret = process.env.SESSION_SECRET || '', publicDir = path.join(__dirname, '..', 'public') } = {}) {
-  let db, store, ingestor, readyP;
+function createHandler({ databaseUrl, pgliteDir, doSeed = process.env.SEED !== 'false', demoOwner = DEMO_OWNER, users = initUsersFromEnv(), sessionSecret = process.env.SESSION_SECRET || '', publicDir = path.join(__dirname, '..', 'public') } = {}) {
+  let db, store, ingestor, auth, readyP;
   function ready() {
     if (!readyP) readyP = (async () => {
       db = await connect({ url: databaseUrl, dataDir: pgliteDir });
       await migrate(db);
       store = createStore(db);
+      auth = createAuth(db, store, { secret: sessionSecret });
       await store.tx(async c => {
         await c.query('SELECT pg_advisory_xact_lock(724002)'); // 防止多个实例同时写入演示数据
         const n = (await c.one('SELECT COUNT(*)::int n FROM agents')).n;
-        if (doSeed && n === 0) { await seed(store, c); console.log('[seed] 已写入演示数据'); }
+        if (doSeed && n === 0) { await seed(store, c, new Date(), DAYS, demoOwner); console.log('[seed] 已写入演示数据，归属账号', demoOwner); }
+        if ((await c.one('SELECT COUNT(*)::int n FROM users')).n === 0) {
+          for (const u of users) { await auth.createUser(u, c); console.log('[seed] 已创建账号', u.username, ROLES[u.role]); }
+          if (!users.length) console.warn('[auth] 尚无门户账号：设置 INIT_ADMIN_PASSWORD 后重启，或运行 npm run user -- add <用户名> <角色>');
+        }
         if (!(await store.getKV('cfg', null, c))) await store.setKV('cfg', { sampleRate: 10, promptOn: {}, redact: { phone: true, email: true, idcard: true, apikey: true } }, c);
         if (!(await store.getKV('alerts', null, c))) await store.setKV('alerts', { spike: true, single: true, p99: true, err: false }, c);
       });
@@ -50,21 +66,11 @@ function createHandler({ databaseUrl, pgliteDir, doSeed = process.env.SEED !== '
     return readyP;
   }
 
-  /* ---------- 门户登录（访问密码，HMAC 签名的会话 Cookie） ---------- */
-  const SESSION_DAYS = 7;
-  const hmacKey = crypto.createHash('sha256').update('tkobs-session:' + (sessionSecret || password)).digest();
-  const sign = exp => exp + '.' + crypto.createHmac('sha256', hmacKey).update(String(exp)).digest('base64url');
+  /* ---------- 门户会话 ---------- */
   function cookieOf(req, name) { const m = new RegExp('(?:^|;\\s*)' + name + '=([^;]+)').exec(req.headers.cookie || ''); return m ? decodeURIComponent(m[1]) : null; }
-  function authed(req) {
-    if (!password) return true;
-    const tok = cookieOf(req, 'tk_session'); if (!tok) return false;
-    const [exp] = tok.split('.'); if (!(Number(exp) > Date.now())) return false;
-    const want = Buffer.from(sign(exp)), got = Buffer.from(tok);
-    return want.length === got.length && crypto.timingSafeEqual(want, got);
-  }
   const secureCookie = req => (req.headers['x-forwarded-proto'] || '').includes('https') ? '; Secure' : '';
-  // 登录失败节流（按实例内存计数，足以挡住简单爆破）
-  const fails = new Map();
+  const sessionCookie = (req, value, maxAge) => `tk_session=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secureCookie(req)}`;
+  const clientIp = req => String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
 
   /* ---------- 工具 ---------- */
   const send = (res, code, obj, headers = {}) => { const b = JSON.stringify(obj); res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers }); res.end(b); };
@@ -99,16 +105,14 @@ function createHandler({ databaseUrl, pgliteDir, doSeed = process.env.SEED !== '
     if (pk && sk) { const a = await store.agentByPublicKey(pk); return a && safeEq(a.secret_key, sk) ? a : null; }
     return null;
   }
-  /** 门户身份（演示：X-Role 头模拟 AIOS-IAM；生产环境替换为 SSO / ADFS） */
-  function viewer(req, url) {
-    const role = (req.headers['x-role'] || url.searchParams.get('role')) === 'admin' ? 'admin' : 'owner';
-    return { role, user: ME[role] };
-  }
-  const canSee = (v, a) => v.role === 'admin' || a.owner === v.user;
+  /** 门户身份：来自登录会话。系统管理员与平台管理者可见全部 Agent，Agent Owner 只见本人名下 */
+  const viewerOf = u => ({ username: u.username, name: u.display_name || u.username, role: u.role, platform: u.role === 'admin' || u.role === 'sysadmin' });
+  const canSee = (v, a) => v.platform || a.owner === v.username;
+  async function userNames() { const m = {}; for (const r of await db.query('SELECT username, display_name FROM users')) m[r.username] = r.display_name || r.username; return m; }
   const sdkOf = req => { const ua = req.headers['x-lnv-sdk'] || req.headers['x-langfuse-sdk-name'] && `${req.headers['x-langfuse-sdk-name']}/${req.headers['x-langfuse-sdk-version'] || ''}` || req.headers['user-agent'] || 'unknown'; return String(ua).slice(0, 80); };
   const mask = sk => sk.slice(0, 13) + '••••';
-  const agentDto = (a, v) => ({
-    id: a.id, name: a.name, org: a.org, owner: a.owner, mode: a.mode, avgIn: a.avg_in, avgOut: a.avg_out,
+  const agentDto = (a, v, names = {}) => ({
+    id: a.id, name: a.name, org: a.org, owner: names[a.owner] || a.owner, ownerId: a.owner, mode: a.mode, avgIn: a.avg_in, avgOut: a.avg_out,
     mix: JSON.parse(a.mix), scen: JSON.parse(a.scen), callers: JSON.parse(a.callers),
     key: mask(a.secret_key), publicKey: canSee(v, a) ? a.public_key : null, isNew: !a.seeded && Date.now() - a.created_at < 7 * 864e5, createdAt: a.created_at,
   });
@@ -134,8 +138,9 @@ function createHandler({ databaseUrl, pgliteDir, doSeed = process.env.SEED !== '
     const now = Date.now();
     const traces = (await db.query('SELECT data, created_at, seeded FROM traces WHERE agent_id = ANY(?) ORDER BY ts DESC LIMIT ?', [visible, limit]))
       .map(r => { const t = JSON.parse(r.data); t.isNew = !r.seeded && now - r.created_at < 30 * 60e3; t.spans.forEach(s => s.model && modelsSeen.add(s.model)); modelsSeen.add(t.model); return t; });
+    const names = await userNames();
     const agents = all.map(a => {
-      const d = agentDto(a, v);
+      const d = agentDto(a, v, names);
       const m = mixCalc[a.id]; if (m) { const tot = Object.values(m).reduce((s, x) => s + x, 0); if (tot > 0) d.mix = Object.fromEntries(Object.entries(m).filter(([, x]) => x > 0).map(([k, x]) => [k, x / tot])); }
       Object.keys(d.mix).forEach(k => modelsSeen.add(k));
       return d;
@@ -145,12 +150,12 @@ function createHandler({ databaseUrl, pgliteDir, doSeed = process.env.SEED !== '
     // 接入健康度
     const since = now - 7 * 864e5;
     const health = {};
-    if (v.role === 'admin') {
+    if (v.platform) {
       for (const r of await db.query('SELECT agent_id, SUM(events)::float8 ok, SUM(errors)::float8 err, MAX(ts) last FROM ingest_log WHERE ts>? GROUP BY agent_id', [since])) health[r.agent_id] = { ok: r.ok, err: r.err, last: r.last };
       for (const r of await db.query('SELECT agent_id, sdk FROM ingest_log WHERE id IN (SELECT MAX(id) FROM ingest_log GROUP BY agent_id)')) (health[r.agent_id] ||= {}).sdk = r.sdk;
       for (const r of await db.query(`SELECT agent_id, COUNT(*)::int n, SUM(CASE WHEN (data::jsonb->>'user')<>'anonymous' AND (data::jsonb->>'scenario')<>'default' THEN 1 ELSE 0 END)::int good FROM traces WHERE ts>? GROUP BY agent_id`, [since])) Object.assign(health[r.agent_id] ||= {}, { traces: r.n, tagged: r.good });
     }
-    return { version: VERSION, now: new Date().toISOString(), dates: ds, me: { ...v, owner: ME.owner, admin: ME.admin }, models, agents, daily, traces, cfg: await store.getKV('cfg'), alerts: await store.getKV('alerts'), health: v.role === 'admin' ? health : {}, sync: Date.now(), auth: !!password };
+    return { version: VERSION, now: new Date().toISOString(), dates: ds, me: v, models, agents, daily, traces, cfg: await store.getKV('cfg'), alerts: await store.getKV('alerts'), health: v.platform ? health : {}, sync: Date.now() };
   }
 
   /* ---------- 门户：示例调用（模拟业务 Agent 通过 SDK 上报，走真实采集管线） ---------- */
@@ -192,7 +197,7 @@ function createHandler({ databaseUrl, pgliteDir, doSeed = process.env.SEED !== '
     const url = new URL(req.url, 'http://x');
     const p = url.pathname.replace(/\/+$/, '') || '/';
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Content-Encoding, X-Role, X-Lnv-Sdk, X-Langfuse-Sdk-Name, X-Langfuse-Sdk-Version, X-Langfuse-Public-Key, X-Langfuse-Secret-Key');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Content-Encoding, X-Lnv-Sdk, X-Langfuse-Sdk-Name, X-Langfuse-Sdk-Version, X-Langfuse-Public-Key, X-Langfuse-Secret-Key');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     if (p.startsWith('/api/')) await ready();
@@ -228,24 +233,73 @@ function createHandler({ databaseUrl, pgliteDir, doSeed = process.env.SEED !== '
 
     /* ===== 门户 API ===== */
     if (p.startsWith('/api/')) {
-      /* ----- 门户登录 ----- */
-      if (p === '/api/session' && req.method === 'GET') return send(res, 200, { required: !!password, authenticated: authed(req) });
+      /* ----- 登录 / 会话 ----- */
       if (p === '/api/login' && req.method === 'POST') {
-        if (!password) return send(res, 200, { ok: true });
-        const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
-        const f = fails.get(ip) || { n: 0, until: 0 };
-        if (f.until > Date.now()) return fail(res, 429, '尝试次数过多，请稍后再试');
         const b = await readJson(req);
-        const x = Buffer.from(crypto.createHash('sha256').update(String(b.password || '')).digest()), y = Buffer.from(crypto.createHash('sha256').update(password).digest());
-        if (!crypto.timingSafeEqual(x, y)) { f.n++; if (f.n >= 5) { f.until = Date.now() + 60e3; f.n = 0; } fails.set(ip, f); return fail(res, 401, '访问密码不正确'); }
-        fails.delete(ip);
-        const exp = Date.now() + SESSION_DAYS * 864e5;
-        return send(res, 200, { ok: true }, { 'Set-Cookie': `tk_session=${encodeURIComponent(sign(exp))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${secureCookie(req)}` });
+        const u = await auth.login(b.username, b.password, clientIp(req));
+        const c = await auth.issue(u);
+        return send(res, 200, { user: { ...userDto(u), platform: viewerOf(u).platform } }, { 'Set-Cookie': sessionCookie(req, c.value, c.maxAge) });
       }
-      if (p === '/api/logout' && req.method === 'POST') return send(res, 200, { ok: true }, { 'Set-Cookie': `tk_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureCookie(req)}` });
-      if (!authed(req)) return fail(res, 401, 'AUTH_REQUIRED');
+      if (p === '/api/logout' && req.method === 'POST') return send(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, '', 0) });
+      const me = await auth.current(cookieOf(req, 'tk_session'));
+      if (p === '/api/session' && req.method === 'GET') return send(res, 200, { authenticated: !!me, user: me ? { ...userDto(me), platform: viewerOf(me).platform } : null });
+      if (!me) return fail(res, 401, 'AUTH_REQUIRED');
+      const v = viewerOf(me);
 
-      const v = viewer(req, url);
+      /* ----- 本人：修改密码 ----- */
+      if (p === '/api/me/password' && req.method === 'POST') {
+        const b = await readJson(req);
+        if (!auth.verifyPassword(b.oldPassword, me.pw_hash)) return fail(res, 400, '当前密码不正确');
+        await auth.setPassword(me.username, b.newPassword);
+        const c = await auth.issue(await db.one('SELECT * FROM users WHERE username=?', [me.username]));
+        return send(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, c.value, c.maxAge) });
+      }
+
+      /* ----- 账号管理（仅系统管理员） ----- */
+      if (p === '/api/users' || p.startsWith('/api/users/')) {
+        if (me.role !== 'sysadmin') return fail(res, 403, '需要系统管理员角色');
+        if (p === '/api/users' && req.method === 'GET') {
+          const counts = {}; for (const r of await db.query('SELECT owner, COUNT(*)::int n FROM agents GROUP BY owner')) counts[r.owner] = r.n;
+          return send(res, 200, (await db.query('SELECT * FROM users ORDER BY created_at')).map(u => ({ ...userDto(u), agents: counts[u.username] || 0 })));
+        }
+        if (p === '/api/users' && req.method === 'POST') {
+          const b = await readJson(req);
+          const u = await auth.createUser({ username: b.username, name: b.name, role: b.role, password: b.password });
+          return send(res, 201, userDto(u));
+        }
+        const um = /^\/api\/users\/([^/]+)$/.exec(p); if (!um) return fail(res, 404, 'not found');
+        const target = await db.one('SELECT * FROM users WHERE username=?', [decodeURIComponent(um[1]).toLowerCase()]);
+        if (!target) return fail(res, 404, '账号不存在');
+        const self = target.username === me.username;
+        const otherSysadmins = async () => (await db.one("SELECT COUNT(*)::int n FROM users WHERE role='sysadmin' AND disabled=0 AND username<>?", [target.username])).n;
+        if (req.method === 'PATCH') {
+          const b = await readJson(req);
+          if (b.role != null) {
+            validateRole(b.role);
+            if (self && b.role !== target.role) return fail(res, 400, '不能修改自己的角色');
+            if (target.role === 'sysadmin' && b.role !== 'sysadmin' && !(await otherSysadmins())) return fail(res, 400, '至少保留一个系统管理员');
+            await db.query('UPDATE users SET role=? WHERE username=?', [b.role, target.username]);
+          }
+          if (b.name != null) await db.query('UPDATE users SET display_name=? WHERE username=?', [String(b.name).trim().slice(0, 40) || target.username, target.username]);
+          if (b.disabled != null) {
+            if (self) return fail(res, 400, '不能停用自己');
+            if (b.disabled && target.role === 'sysadmin' && !(await otherSysadmins())) return fail(res, 400, '至少保留一个系统管理员');
+            await db.query('UPDATE users SET disabled=?, token_ver=token_ver+1 WHERE username=?', [b.disabled ? 1 : 0, target.username]);
+          }
+          if (b.password != null) await auth.setPassword(target.username, validatePassword(b.password));
+          return send(res, 200, userDto(await db.one('SELECT * FROM users WHERE username=?', [target.username])));
+        }
+        if (req.method === 'DELETE') {
+          if (self) return fail(res, 400, '不能删除自己');
+          if (target.role === 'sysadmin' && !(await otherSysadmins())) return fail(res, 400, '至少保留一个系统管理员');
+          const n = (await db.one('SELECT COUNT(*)::int n FROM agents WHERE owner=?', [target.username])).n;
+          if (n) return fail(res, 409, `该账号名下还有 ${n} 个 Agent，请先转移`);
+          await db.query('DELETE FROM users WHERE username=?', [target.username]);
+          return send(res, 200, { ok: true });
+        }
+        return fail(res, 405, 'method not allowed');
+      }
+
       if (p === '/api/bootstrap' && req.method === 'GET') return send(res, 200, await bootstrap(v, Math.min(5000, +url.searchParams.get('limit') || 2000)));
       // 轮询：自 since 以来新到达 / 更新的 Trace（替代 SSE，兼容 Serverless）
       if (p === '/api/changes' && req.method === 'GET') {
@@ -260,16 +314,16 @@ function createHandler({ databaseUrl, pgliteDir, doSeed = process.env.SEED !== '
         const a = await store.agent(row.agent_id); if (!a || !canSee(v, a)) return fail(res, 403, 'forbidden');
         return send(res, 200, JSON.parse(row.data));
       }
-      if (p === '/api/agents' && req.method === 'GET') return send(res, 200, (await store.agents()).map(a => agentDto(a, v)));
+      if (p === '/api/agents' && req.method === 'GET') { const names = await userNames(); return send(res, 200, (await store.agents()).map(a => agentDto(a, v, names))); }
       if (p === '/api/agents' && req.method === 'POST') {
         const b = await readJson(req);
         const name = String(b.name || '').trim().slice(0, 60) || '未命名 Agent';
         const id = 'agt_' + crypto.randomBytes(4).toString('hex');
         const k = genKeys(); const model = String(b.model || 'gpt-4o'); const scen = String(b.scenario || 'default').slice(0, 60);
         await db.query(`INSERT INTO agents(id,name,org,owner,mode,avg_in,avg_out,mix,scen,callers,public_key,secret_key,created_at,seeded) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
-          [id, name, String(b.org || '未分配').slice(0, 60), v.user, b.mode === 'B' ? 'B' : 'A', 2600, 800, JSON.stringify({ [model]: 1 }), JSON.stringify({ [scen]: 1 }), JSON.stringify({ 'SDK 示例脚本': 1 }), k.publicKey, k.secretKey, Date.now()]);
+          [id, name, String(b.org || '未分配').slice(0, 60), v.username, b.mode === 'B' ? 'B' : 'A', 2600, 800, JSON.stringify({ [model]: 1 }), JSON.stringify({ [scen]: 1 }), JSON.stringify({ 'SDK 示例脚本': 1 }), k.publicKey, k.secretKey, Date.now()]);
         const cfg = await store.getKV('cfg'); cfg.promptOn = { ...(cfg.promptOn || {}), [id]: false }; await store.setKV('cfg', cfg);
-        return send(res, 201, { agent: agentDto(await store.agent(id), v), project: 'proj-' + id.slice(4, 8), agentKey: k.secretKey, publicKey: k.publicKey, secretKey: k.secretKey });
+        return send(res, 201, { agent: agentDto(await store.agent(id), v, await userNames()), project: 'proj-' + id.slice(4, 8), agentKey: k.secretKey, publicKey: k.publicKey, secretKey: k.secretKey });
       }
       let m;
       if ((m = /^\/api\/agents\/([^/]+)\/credentials$/.exec(p)) && req.method === 'GET') {
@@ -282,7 +336,7 @@ function createHandler({ databaseUrl, pgliteDir, doSeed = process.env.SEED !== '
         return send(res, 200, { agentId: a.id, agentKey: k.secretKey, publicKey: k.publicKey, secretKey: k.secretKey });
       }
       if (p === '/api/config' && req.method === 'PUT') {
-        if (v.role !== 'admin') return fail(res, 403, '需要平台管理者角色');
+        if (!v.platform) return fail(res, 403, '需要平台管理者角色');
         const b = await readJson(req); const cfg = await store.getKV('cfg');
         if (b.sampleRate != null) cfg.sampleRate = Math.max(0, Math.min(100, Number(b.sampleRate) || 0));
         if (b.redact) cfg.redact = { ...cfg.redact, ...b.redact };
@@ -290,7 +344,7 @@ function createHandler({ databaseUrl, pgliteDir, doSeed = process.env.SEED !== '
         await store.setKV('cfg', cfg); return send(res, 200, cfg);
       }
       if (p === '/api/alerts' && req.method === 'PUT') {
-        if (v.role !== 'admin') return fail(res, 403, '需要平台管理者角色');
+        if (!v.platform) return fail(res, 403, '需要平台管理者角色');
         const b = await readJson(req); const al = { ...(await store.getKV('alerts')), ...b }; await store.setKV('alerts', al); return send(res, 200, al);
       }
       if (p === '/api/demo/run' && req.method === 'POST') {
@@ -314,7 +368,7 @@ function createHandler({ databaseUrl, pgliteDir, doSeed = process.env.SEED !== '
 
   async function handler(req, res) {
     try { await handle(req, res); }
-    catch (e) { console.error('[error]', req.method, req.url, e); if (!res.headersSent) fail(res, e.status || 500, e.status ? e.message : 'internal error'); else res.end(); }
+    catch (e) { if (!e.status || e.status >= 500) console.error('[error]', req.method, req.url, e); if (!res.headersSent) fail(res, e.status || 500, e.status ? e.message : 'internal error'); else res.end(); }
   }
   handler.ready = async () => { await ready(); return { db, store, ingestor }; };
   handler.close = async () => { if (readyP) { try { await readyP; await db.close(); } catch { } } };
@@ -335,7 +389,7 @@ if (require.main === module) {
   const server = createApp();
   server.handler.ready().then(({ db }) => {
     server.listen(port, host, () => {
-      console.log(`\n  Agent Token 观测平台 v${VERSION}（数据库：${db.kind === 'postgres' ? 'Postgres' : 'PGlite 本地'}${process.env.PORTAL_PASSWORD ? '，已启用访问密码' : ''}）`);
+      console.log(`\n  Agent Token 观测平台 v${VERSION}（数据库：${db.kind === 'postgres' ? 'Postgres' : 'PGlite 本地'}）`);
       console.log(`  门户:            http://localhost:${port}/`);
       console.log(`  Langfuse Host:   http://localhost:${port}   (LANGFUSE_HOST / LANGFUSE_BASE_URL)`);
       console.log(`  OTLP Endpoint:   http://localhost:${port}/api/public/otel/v1/traces\n`);

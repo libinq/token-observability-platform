@@ -535,6 +535,24 @@ tr.new td{background:var(--row-new)}
 .spike{display:flex;gap:12px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--sep2)}
 .spike:last-child{border-bottom:0}
 .spike .si{width:30px;height:30px;border-radius:9px;background:var(--warn-bg);border:1px solid rgba(245,158,11,.25);color:var(--warn-ink);display:grid;place-items:center;font-weight:700;flex:none}
+.user-wrap{position:relative}
+.role{cursor:pointer;font:inherit;color:var(--ink)}
+.u-name{font-weight:550;font-size:13px}
+.u-role{font-size:11px;color:var(--ink2);padding:1px 7px;border-radius:980px;background:var(--fill2,var(--fill))}
+.user-menu{position:absolute;right:0;top:calc(100% + 8px);min-width:200px;background:var(--elev);border:1px solid var(--sep);border-radius:14px;box-shadow:var(--shadow-lg);padding:6px;z-index:40;display:none}
+.user-menu.show{display:block}
+.um-head{display:flex;flex-direction:column;gap:2px;padding:8px 10px 10px;border-bottom:1px solid var(--sep);margin-bottom:4px;font-size:13px}
+.um-head .muted{font-size:11.5px}
+.user-menu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:8px 10px;border-radius:9px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer}
+.user-menu button:hover{background:var(--fill)}
+.user-menu button.danger,.btn.danger{color:var(--err-ink)}
+.dlg-mask{position:fixed;inset:0;z-index:70;background:var(--mask);backdrop-filter:blur(4px);display:grid;place-items:center}
+.dlg{width:min(420px,92vw);background:var(--surface);border-radius:20px;box-shadow:var(--shadow-lg);padding:24px}
+.dlg h3{margin:0 0 4px;font-size:18px}.dlg .desc{margin-bottom:16px}
+.dlg .form{grid-template-columns:84px 1fr;max-width:none}
+.dlg-err{min-height:18px;color:var(--err-ink);font-size:12.5px;margin:10px 0 0}
+.dlg-act{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
+.login-card .form-col{display:flex;flex-direction:column;gap:0}
 .login-sheet{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:var(--bg);background-image:radial-gradient(60% 50% at 50% 0%,var(--accent-tint),transparent 70%)}
 .login-card{width:min(360px,90vw);background:var(--surface);border-radius:22px;box-shadow:var(--shadow-lg);padding:32px 28px;text-align:center}
 .login-card h2{margin:0;font-size:22px;letter-spacing:-.02em}.login-card p{margin:6px 0 20px}
@@ -649,7 +667,6 @@ tr.new td{background:var(--row-new)}
       <div class="live-spark" id="liveSpark"></div>
       <div class="sub"><span class="dot"></span>Langfuse 兼容采集 · Postgres</div>
       <div class="demo">B/S · 实时遥测数据（含演示种子）</div>
-      <button class="btn sm" id="logoutBtn" onclick="logout()" style="display:none;margin-top:10px;width:100%">退出登录</button>
     </div>
   </aside>
   <main class="main" id="main">
@@ -662,12 +679,13 @@ tr.new td{background:var(--row-new)}
         <button data-theme="dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span class="lbl">深色</span></button>
         <button data-theme="auto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span class="lbl">自动</span></button>
       </div>
-      <div class="role" title="身份来自 AIOS-IAM · ADFS 登录，决定可见范围">
-        <div class="avatar" id="avatar"></div>
-        <select id="roleSel">
-          <option value="owner">陈思远 · Agent Owner</option>
-          <option value="admin">周敏 · 平台管理者</option>
-        </select>
+      <div class="user-wrap">
+        <button class="role" id="userBtn" title="当前账号"><span class="avatar" id="avatar"></span><span class="u-name" id="userName"></span><span class="u-role" id="userRole"></span></button>
+        <div class="user-menu" id="userMenu">
+          <div class="um-head"><b id="umName"></b><span class="muted" id="umSub"></span></div>
+          <button data-um="pw">修改密码</button>
+          <button data-um="logout" class="danger">退出登录</button>
+        </div>
       </div>
     </div>
     <header class="hero"><h1 id="pageTitle"></h1><p id="pageSub"></p></header>
@@ -695,7 +713,6 @@ const hex=(r,n)=>{let s='';for(let i=0;i<n;i++)s+='0123456789abcdef'[Math.floor(
 const dlab=d=>`${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
 
 let NOW=new Date(),DAYS=30,DATES=[],MODELS={},AGENTS=[],AG={},DAILY={},TRACES=[],HEALTH={},SERVER_VERSION='';
-const ME={owner:'陈思远',admin:'周敏'};
 const ENGINE=m=>m==='lnv-qwen-72b'?'vLLM（私有部署）':m==='deepseek-v3'||m==='glm-4'?'SGLang（私有部署）':'外部 API';
 const OUTS={'任务规划':'计划：1) 检索知识库 2) 查询工单 3) 组织回答','生成回答':'您好，该报修单当前处于「工程师已接单」状态…','安全与事实校验':'校验通过：无敏感信息，引用与检索结果一致',
   '逐文件分析':'OrderService.java: 重试未设置上限，存在雪崩风险…','规则解读':'Sonar 规则 S2142：InterruptedException 未正确处理','汇总评审意见':'共 3 条建议：1) 增加最大重试次数…',
@@ -705,7 +722,7 @@ const OUTS={'任务规划':'计划：1) 检索知识库 2) 查询工单 3) 组�
 
 const API={
   async req(method,path,body){
-    const r=await fetch(path,{method,headers:{'Content-Type':'application/json','X-Role':(typeof S!=='undefined'?S.role:'owner')},body:body?JSON.stringify(body):undefined});
+    const r=await fetch(path,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
     const j=await r.json().catch(()=>({}));
     if(r.status===401&&j.message==='AUTH_REQUIRED'){showLogin();throw Object.assign(new Error('需要登录'),{auth:true})}
     if(!r.ok)throw new Error(j.message||('HTTP '+r.status));
@@ -723,10 +740,11 @@ async function loadData(){
   DAILY=d.daily;HEALTH=d.health||{};
   TRACES=d.traces.map(t=>({...t,ts:new Date(t.ts)}));TRACES.sort((x,y)=>y.ts-x.ts);
   S.cfg=d.cfg;S.cfg.promptOn=S.cfg.promptOn||{};S.alerts=d.alerts;
-  LAST_SYNC=d.sync||Date.now();AUTH_ON=!!d.auth;
+  LAST_SYNC=d.sync||Date.now();
+  S.me=d.me;S.role=d.me.platform?'admin':'owner';
 }
 /* 实时：轮询新到达的 Trace，有更新时刷新数据（SDK 接入向导运行中不打断动画；页面在后台时暂停） */
-let LAST_SYNC=Date.now(),AUTH_ON=false,liveTimer=null,polling=false;
+let LAST_SYNC=Date.now(),liveTimer=null,polling=false;
 function startLive(){
   clearInterval(liveTimer);
   liveTimer=setInterval(async()=>{
@@ -742,26 +760,61 @@ function startLive(){
     }catch(e){}finally{polling=false}
   },8000);
 }
-/* 门户访问密码登录 */
+/* 门户账号登录 */
 function showLogin(){
   if(document.getElementById('loginSheet'))return;
   clearInterval(liveTimer);
   const el=document.createElement('div');el.id='loginSheet';el.className='login-sheet';
   el.innerHTML=`<form class="login-card" autocomplete="on"><div class="logo-mark" style="width:52px;height:52px;border-radius:14px;margin:0 auto 14px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:26px;height:26px"><path d="M3 12h3l3-7 4 14 3-7h5"/></svg></div>
-    <h2>Token 观测平台</h2><p class="muted">请输入访问密码</p>
-    <input type="password" id="loginPw" placeholder="访问密码" autocomplete="current-password" required>
+    <h2>Token 观测平台</h2><p class="muted">使用平台账号登录</p>
+    <input type="text" id="loginUser" placeholder="用户名" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+    <input type="password" id="loginPw" placeholder="密码" autocomplete="current-password" required>
     <div class="login-err" id="loginErr"></div>
-    <button class="btn pri" type="submit" style="width:100%;padding:10px">进入门户</button></form>`;
+    <button class="btn pri" type="submit" style="width:100%;padding:10px">登录</button>
+    <p class="muted" style="font-size:12px;margin:14px 0 0">没有账号？请联系系统管理员开通</p></form>`;
   document.body.appendChild(el);
-  const f=el.querySelector('form'),pw=el.querySelector('#loginPw'),er=el.querySelector('#loginErr');
-  setTimeout(()=>pw.focus(),50);
-  f.onsubmit=async e=>{e.preventDefault();er.textContent='';
-    const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw.value})});
-    const j=await r.json().catch(()=>({}));
-    if(!r.ok){er.textContent=j.message||'登录失败';pw.select();return}
-    el.remove();boot();};
+  const f=el.querySelector('form'),us=el.querySelector('#loginUser'),pw=el.querySelector('#loginPw'),er=el.querySelector('#loginErr');
+  setTimeout(()=>us.focus(),50);
+  f.onsubmit=async e=>{e.preventDefault();er.textContent='';const btn=f.querySelector('button');btn.disabled=true;
+    try{
+      const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:us.value.trim(),password:pw.value})});
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok){er.textContent=j.message||'登录失败';pw.select();return}
+      el.remove();S.page='sdk';boot();
+    }finally{btn.disabled=false}};
 }
 async function logout(){await fetch('/api/logout',{method:'POST'});location.reload()}
+/* 通用对话框：fields=[{k,label,type,value,options}]，onOk(values) 返回 Promise，抛错则显示错误 */
+function dialog({title,desc='',fields,ok='确定',onOk}){
+  const m=document.createElement('div');m.className='dlg-mask';
+  m.innerHTML=`<form class="dlg"><h3>${esc(title)}</h3><div class="desc">${desc}</div><div class="form">${fields.map(f=>`<label>${esc(f.label)}</label>${f.options
+    ?`<select data-k="${f.k}">${f.options.map(([v,n])=>`<option value="${esc(v)}" ${v===f.value?'selected':''}>${esc(n)}</option>`).join('')}</select>`
+    :`<input data-k="${f.k}" type="${f.type||'text'}" value="${esc(f.value||'')}" ${f.type==='password'?'autocomplete="new-password"':'autocomplete="off"'} ${f.disabled?'disabled':''}>`}`).join('')}</div>
+    <div class="dlg-err"></div><div class="dlg-act"><button type="button" class="btn" data-x>取消</button><button class="btn pri" type="submit">${esc(ok)}</button></div></form>`;
+  document.body.appendChild(m);
+  const close=()=>m.remove();m.querySelector('[data-x]').onclick=close;m.onclick=e=>{if(e.target===m)close()};
+  const first=m.querySelector('input:not([disabled]),select');if(first)setTimeout(()=>first.focus(),30);
+  m.querySelector('form').onsubmit=async e=>{e.preventDefault();const v={};m.querySelectorAll('[data-k]').forEach(x=>v[x.dataset.k]=x.value);
+    const btn=m.querySelector('button[type=submit]');btn.disabled=true;
+    try{await onOk(v);close()}catch(err){m.querySelector('.dlg-err').textContent=err.message}finally{btn.disabled=false}};
+}
+const ROLE_NAMES={sysadmin:'系统管理员',admin:'平台管理者',owner:'Agent Owner'};
+function changePassword(){
+  dialog({title:'修改密码',desc:'修改后其他设备上的登录会失效',ok:'保存',fields:[{k:'old',label:'当前密码',type:'password'},{k:'n1',label:'新密码',type:'password'},{k:'n2',label:'确认新密码',type:'password'}],
+    onOk:async v=>{if(v.n1!==v.n2)throw new Error('两次输入的新密码不一致');await API.post('/api/me/password',{oldPassword:v.old,newPassword:v.n1});toast('密码已修改')}});
+}
+function renderUser(){
+  const me=S.me||{};const av=document.getElementById('avatar');
+  av.textContent=(me.name||me.username||'?').slice(0,1).toUpperCase();
+  av.style.background=me.role==='sysadmin'?'linear-gradient(135deg,#F59E0B,#EF4444)':me.platform?'linear-gradient(135deg,#818CF8,#A78BFA)':'linear-gradient(135deg,#38BDF8,#6366F1)';
+  document.getElementById('userName').textContent=me.name||me.username||'';
+  document.getElementById('userRole').textContent=ROLE_NAMES[me.role]||'';
+  document.getElementById('umName').textContent=me.name||'';
+  document.getElementById('umSub').textContent=`@${me.username||''} · ${ROLE_NAMES[me.role]||''}`;
+}
+document.getElementById('userBtn').addEventListener('click',e=>{e.stopPropagation();document.getElementById('userMenu').classList.toggle('show')});
+document.addEventListener('click',e=>{if(!e.target.closest('.user-wrap'))document.getElementById('userMenu').classList.remove('show')});
+document.getElementById('userMenu').addEventListener('click',e=>{const b=e.target.closest('[data-um]');if(!b)return;document.getElementById('userMenu').classList.remove('show');if(b.dataset.um==='pw')changePassword();else logout()});
 
 /* ============================================================
  * 状态
@@ -772,7 +825,7 @@ const S={role:'owner',page:'sdk',range:30,ownerAgent:'all',step:1,reg:null,lang:
   cfg:{sampleRate:10,promptOn:{vetra:false,codereview:true,procure:false,marketing:false,contract:false,cs:false},
        redact:{phone:true,email:true,idcard:true,apikey:true}}};
 
-const visibleAgents=()=>S.role==='admin'?AGENTS:AGENTS.filter(a=>a.owner===ME.owner);
+const visibleAgents=()=>S.role==='admin'?AGENTS:AGENTS.filter(a=>a.ownerId===(S.me&&S.me.username));
 
 /* ============================================================
  * 工具函数 & 视觉微组件
@@ -1025,6 +1078,8 @@ const PAGES=[
  {sec:'管理者'},
  {id:'global',name:'全局视图',title:'全局视图',sub:'按组织、Agent、模型汇总排行，异常突增主动雷达，明细可导出 CSV',admin:true},
  {id:'admin',name:'平台管理',title:'平台管理',sub:'Agent 注册与 Key、SDK 远程配置、接入健康度与告警规则',admin:true},
+ {sec:'系统'},
+ {id:'users',name:'账号管理',title:'账号管理',sub:'创建账号、分配角色、重置密码与停用；角色决定可见范围',sys:true},
 ];
 const ICON={
  sdk:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
@@ -1033,14 +1088,16 @@ const ICON={
  sessions:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.4A8 8 0 1 1 21 12z"/>',
  global:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
  admin:'<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+ users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'};
 const svgI=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 
 function renderNav(){
   document.getElementById('nav').innerHTML=PAGES.map(p=>{
     if(p.sec)return `<div class="nav-sec">${p.sec}</div>`;
+    if(p.sec==='系统'||p.sys){if(!S.me||S.me.role!=='sysadmin')return ''}
     const locked=p.admin&&S.role!=='admin';
-    return `<a class="${S.page===p.id?'on':''} ${locked?'locked':''}" data-page="${p.id}" title="${locked?'需要「平台管理者」角色（AIOS-IAM 授权）':''}"><span class="ico">${svgI(p.id)}</span><span class="lbl">${p.name}</span>${locked?'<span class="tag" style="padding:0 5px;background:transparent"><span class="ico" style="width:13px;height:13px">'+svgI('lock')+'</span></span>':p.id==='calls'&&TRACES.some(t=>t.isNew)?'<span class="tag new">新</span>':''}</a>`;
+    return `<a class="${S.page===p.id?'on':''} ${locked?'locked':''}" data-page="${p.id}" title="${locked?'需要「平台管理者」角色，请联系系统管理员':''}"><span class="ico">${svgI(p.id)}</span><span class="lbl">${p.name}</span>${locked?'<span class="tag" style="padding:0 5px;background:transparent"><span class="ico" style="width:13px;height:13px">'+svgI('lock')+'</span></span>':p.id==='calls'&&TRACES.some(t=>t.isNew)?'<span class="tag new">新</span>':''}</a>`;
   }).join('');
 }
 function updateSysPill(){
@@ -1054,15 +1111,13 @@ function render(){
   document.getElementById('pageTitle').textContent=p.title;
   document.getElementById('pageSub').textContent=p.sub;
   document.getElementById('crumbTitle').textContent='› '+p.title;
-  const av=document.getElementById('avatar');av.textContent=S.role==='admin'?'周':'陈';
-  av.style.background=S.role==='admin'?'linear-gradient(135deg,#818CF8,#A78BFA)':'linear-gradient(135deg,#38BDF8,#6366F1)';
+  renderUser();
   const c=document.getElementById('content');
-  if(p.admin&&S.role!=='admin'){c.innerHTML=`<div class="card lockpage anim-in"><div style="font-size:40px">🔒</div><h3>无权访问</h3><p>当前身份「Agent Owner」只能查看自己名下 Agent 的数据。<br>可见范围由 AIOS-IAM 控制，请在右上角切换为「平台管理者」体验全局视图。</p></div>`;return}
-  ({sdk:renderSDK,usage:renderUsage,calls:renderCalls,sessions:renderSessions,global:renderGlobal,admin:renderAdmin})[S.page](c);
+  if((p.admin&&S.role!=='admin')||(p.sys&&S.me.role!=='sysadmin')){c.innerHTML=`<div class="card lockpage anim-in"><div style="font-size:40px">🔒</div><h3>无权访问</h3><p>当前账号角色「${ROLE_NAMES[S.me.role]}」${p.sys?'不能管理账号':'只能查看自己名下 Agent 的数据'}。<br>如需更多权限，请联系系统管理员调整角色。</p></div>`;return}
+  ({sdk:renderSDK,usage:renderUsage,calls:renderCalls,sessions:renderSessions,global:renderGlobal,admin:renderAdmin,users:renderUsers})[S.page](c);
   animateCounters(c);
 }
 document.getElementById('nav').addEventListener('click',e=>{const a=e.target.closest('a[data-page]');if(a)go(a.dataset.page)});
-document.getElementById('roleSel').addEventListener('change',async e=>{S.role=e.target.value;store.set('tk-role',S.role);S.ownerAgent='all';S.detail.agent='all';S.detail.page=0;S.ses.agent='all';try{await loadData()}catch(err){toast('加载失败：'+err.message)}render();toast(S.role==='admin'?'已切换为平台管理者：可见全部 Agent':'已切换为 Agent Owner：仅可见自己名下 Agent')});
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-copy]');if(!b)return;
   const txt=document.getElementById(b.dataset.copy).innerText;
@@ -1147,14 +1202,14 @@ function renderSDK(c){
 function step1(b){
   if(S.reg){
     b.innerHTML=`<h3>STEP 1 · 注册 Agent</h3><div class="desc">已在 AIOS Control Plane 登记，平台自动创建 Langfuse Project 并签发 SDK Key（一 Agent 一 Project）</div>
-    <div class="success"><div style="font-size:26px">✅</div><div style="flex:1"><b>${esc(S.reg.name)}</b> 注册成功<div class="muted" style="font-size:12.5px">Agent ID <span class="mono">${S.reg.id}</span> · Project <span class="mono">${S.reg.project}</span> · Owner ${ME.owner}（已同步自 Control Plane）</div></div></div>
+    <div class="success"><div style="font-size:26px">✅</div><div style="flex:1"><b>${esc(S.reg.name)}</b> 注册成功<div class="muted" style="font-size:12.5px">Agent ID <span class="mono">${S.reg.id}</span> · Project <span class="mono">${S.reg.project}</span> · Owner ${esc(S.me.name)}（当前登录账号）</div></div></div>
     <div style="margin-top:14px" class="muted">SDK Key（仅显示一次，请存入环境变量或密钥库）</div>
     <div class="keybox"><span class="mono" style="flex:1;color:var(--accent-ink)" id="keyTxt">${S.reg.key}</span><button class="btn sm" data-copy="keyTxt">复制</button></div>
     <div class="kv" style="margin-top:14px">
       <div>平台地址</div><div><span class="mono">${esc(location.origin)}</span>（<span class="mono">LNV_TOKEN_HOST</span> / <span class="mono">LANGFUSE_HOST</span>）</div>
       <div>Langfuse 兼容</div><div>官方 Langfuse SDK 直连：<span class="mono">LANGFUSE_PUBLIC_KEY=${esc(S.reg.publicKey||'')}</span>，<span class="mono">LANGFUSE_SECRET_KEY</span> = 上方 SDK Key</div>
-      <div>Key 绑定</div><div>agent_id = <span class="mono">${S.reg.id}</span>，owner = ${ME.owner}，org = ${esc(S.reg.org)}</div>
-      <div>可见范围</div><div>AIOS-IAM 自动授权：Owner 本人 + 平台管理者</div>
+      <div>Key 绑定</div><div>agent_id = <span class="mono">${S.reg.id}</span>，owner = ${esc(S.me.name)}，org = ${esc(S.reg.org)}</div>
+      <div>可见范围</div><div>Owner 本人 + 平台管理者 / 系统管理员</div>
       <div>默认远程配置</div><div>Prompt 采集 <b>关闭</b> · Prompt 采样率 ${S.cfg.sampleRate}% · 脱敏：手机号 / 邮箱 / 身份证 / API Key</div>
     </div>
     <div style="margin-top:18px;display:flex;gap:10px"><button class="btn pri" id="next">下一步：安装 SDK →</button></div>`;
@@ -1164,7 +1219,7 @@ function step1(b){
   <div class="form">
     <label>Agent 名称</label><input id="fName" value="会议纪要 Agent">
     <label>所属组织</label><select id="fOrg"><option>数字化平台部</option><option>研发效能部</option><option>供应链中心</option><option>市场部</option></select>
-    <label>Owner</label><input value="${ME.owner}（当前登录人，来自 ADFS）" disabled>
+    <label>Owner</label><input value="${esc(S.me.name)}（当前登录账号 @${esc(S.me.username)}）" disabled>
     <label>主要场景</label><input id="fScen" value="meeting_summary">
     <label>接入方式</label><select id="fMode"><option value="A">A 自动埋点（推荐）</option><option value="B">B 手动上报</option></select>
     <label>主要模型</label><select id="fModel"><option value="gpt-4o">GPT-4o</option><option value="claude-sonnet">Claude Sonnet</option><option value="qwen-max">Qwen-Max</option></select>
@@ -1893,14 +1948,50 @@ mq.addEventListener('change',()=>{if(document.documentElement.dataset.theme==='a
 applyTheme(store.get('tk-theme')||'dark');
 document.getElementById('main').addEventListener('scroll',e=>document.getElementById('topbar').classList.toggle('scrolled',e.target.scrollTop>40));
 
+/* ============================================================
+ * 账号管理（系统管理员）
+ * ============================================================ */
+let USERS_CACHE=null;
+async function renderUsers(c,reload=true){
+  if(reload||!USERS_CACHE){c.innerHTML='<div class="card anim-in" style="padding:30px;text-align:center"><div class="muted">正在加载账号…</div></div>';
+    try{USERS_CACHE=await API.get('/api/users')}catch(e){c.innerHTML=`<div class="card lockpage"><h3>加载失败</h3><p>${esc(e.message)}</p></div>`;return}}
+  const L=USERS_CACHE,fmtD=ms=>ms?fmtTime(new Date(ms)):'—';
+  const cnt=r=>L.filter(u=>u.role===r&&!u.disabled).length;
+  c.innerHTML=`<div class="grid g3 anim-in">
+    ${[['sysadmin','系统管理员','管理账号与角色，可见全部数据'],['admin','平台管理者','可见全部 Agent，可改平台配置'],['owner','Agent Owner','只能看到本人名下的 Agent']].map(([r,n,d])=>`<div class="card"><div class="muted" style="font-size:12.5px">${n}</div><div style="font-size:30px;font-weight:650;letter-spacing:-.02em;margin:4px 0">${cnt(r)}</div><div class="muted" style="font-size:12px">${d}</div></div>`).join('')}
+  </div>
+  <div class="card anim-in" style="margin-top:16px;--d:50ms">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><div style="flex:1"><h3 style="margin:0">账号列表</h3><div class="desc" style="margin:4px 0 0">密码以 scrypt 哈希存储；停用或重置密码会让该账号已有的登录立即失效</div></div><button class="btn pri" id="addUser">＋ 新建账号</button></div>
+    <div class="tbl-wrap"><table><thead><tr><th>账号</th><th>显示名</th><th>角色</th><th style="text-align:right">名下 Agent</th><th>最近登录</th><th>状态</th><th style="text-align:right">操作</th></tr></thead><tbody>
+    ${L.map(u=>{const self=u.username===S.me.username;return `<tr><td class="mono">@${esc(u.username)}${self?' <span class="pill blue">我</span>':''}</td><td>${esc(u.name)}</td>
+      <td><span class="pill ${u.role==='sysadmin'?'warn':u.role==='admin'?'blue':''}">${ROLE_NAMES[u.role]}</span></td><td style="text-align:right">${u.agents}</td><td class="muted">${fmtD(u.lastLogin)}</td>
+      <td>${u.disabled?'<span class="pill err">已停用</span>':'<span class="pill ok">正常</span>'}</td>
+      <td style="text-align:right;white-space:nowrap"><button class="btn sm" data-ue="${esc(u.username)}">编辑</button> <button class="btn sm" data-up="${esc(u.username)}">重置密码</button>${self?'':` <button class="btn sm" data-ud="${esc(u.username)}">${u.disabled?'启用':'停用'}</button> <button class="btn sm danger" data-ux="${esc(u.username)}">删除</button>`}</td></tr>`}).join('')}
+    </tbody></table></div></div>`;
+  const roleOpts=Object.entries(ROLE_NAMES);
+  const refresh=async()=>{USERS_CACHE=await API.get('/api/users');renderUsers(c,false)};
+  c.querySelector('#addUser').onclick=()=>dialog({title:'新建账号',desc:'用户名为 2–32 位小写字母、数字或 . _ -；初始密码至少 6 位',ok:'创建',
+    fields:[{k:'username',label:'用户名'},{k:'name',label:'显示名'},{k:'role',label:'角色',options:roleOpts,value:'owner'},{k:'password',label:'初始密码',type:'password'}],
+    onOk:async v=>{await API.post('/api/users',v);toast('账号已创建：'+v.username.toLowerCase());await refresh()}});
+  c.querySelectorAll('[data-ue]').forEach(b=>b.onclick=()=>{const u=L.find(x=>x.username===b.dataset.ue);const self=u.username===S.me.username;
+    dialog({title:'编辑账号 @'+u.username,ok:'保存',fields:[{k:'name',label:'显示名',value:u.name},{k:'role',label:'角色',options:self?[[u.role,ROLE_NAMES[u.role]]]:roleOpts,value:u.role}],
+      onOk:async v=>{await API.req('PATCH','/api/users/'+encodeURIComponent(u.username),self?{name:v.name}:v);toast('已保存');if(self){await loadData();renderUser()}await refresh()}})});
+  c.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>dialog({title:'重置密码 @'+b.dataset.up,desc:'重置后该账号需要用新密码重新登录',ok:'重置',
+    fields:[{k:'p1',label:'新密码',type:'password'},{k:'p2',label:'确认密码',type:'password'}],
+    onOk:async v=>{if(v.p1!==v.p2)throw new Error('两次输入的密码不一致');await API.req('PATCH','/api/users/'+encodeURIComponent(b.dataset.up),{password:v.p1});toast('密码已重置');if(b.dataset.up===S.me.username)location.reload()}}));
+  c.querySelectorAll('[data-ud]').forEach(b=>b.onclick=async()=>{const u=L.find(x=>x.username===b.dataset.ud);
+    try{await API.req('PATCH','/api/users/'+encodeURIComponent(u.username),{disabled:!u.disabled});toast(u.disabled?'已启用':'已停用');await refresh()}catch(e){toast(e.message)}});
+  c.querySelectorAll('[data-ux]').forEach(b=>b.onclick=async()=>{if(!confirm(`确定删除账号 @${b.dataset.ux}？此操作不可恢复。`))return;
+    try{await API.req('DELETE','/api/users/'+encodeURIComponent(b.dataset.ux));toast('已删除');await refresh()}catch(e){toast(e.message)}});
+}
+
 async function boot(){
-  try{S.role=(store.get('tk-role')==='admin')?'admin':'owner';document.getElementById('roleSel').value=S.role}catch(e){}
   document.getElementById('content').innerHTML='<div class="card anim-in" style="padding:40px;text-align:center"><div class="muted">正在连接观测平台后端…</div></div>';
   try{await loadData()}catch(e){
     if(e.auth){document.getElementById('content').innerHTML='';return}
     document.getElementById('content').innerHTML=`<div class="card lockpage anim-in"><div style="font-size:40px">⚠️</div><h3>无法连接后端服务</h3><p>${esc(e.message)}<br>请稍后刷新页面重试。</p></div>`;return;
   }
-  const lo=document.getElementById('logoutBtn');if(lo)lo.style.display=AUTH_ON?'':'none';
+  if(S.page==='users'&&S.me.role!=='sysadmin')S.page='sdk';
   render();startLive();
 }
 boot();

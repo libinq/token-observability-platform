@@ -6,20 +6,21 @@ function rng(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 166452
 const pickW = (r, obj) => { const ks = Object.keys(obj); let x = r(), acc = 0; for (const k of ks) { acc += obj[k]; if (x <= acc) return k; } return ks[ks.length - 1]; };
 const hex = (r, n) => { let s = ''; for (let i = 0; i < n; i++) s += '0123456789abcdef'[Math.floor(r() * 16)]; return s; };
 
-const ME = { owner: '陈思远', admin: '周敏' };
+/** 演示数据默认归属的账号（可用 DEMO_OWNER 覆盖） */
+const DEMO_OWNER = process.env.DEMO_OWNER || 'libinq';
 
 const SEED_AGENTS = [
-  { id: 'vetra', name: 'Vetra 智能助手', org: '数字化平台部', owner: '陈思远', mode: 'A', base: 3.1e8, avgIn: 4200, avgOut: 900,
+  { id: 'vetra', name: 'Vetra 智能助手', org: '数字化平台部', mode: 'A', base: 3.1e8, avgIn: 4200, avgOut: 900,
     mix: { 'gpt-4o': .42, 'claude-sonnet': .33, 'qwen-max': .25 }, scen: { '对话问答': .5, '文档总结': .3, '代码生成': .2 }, callers: { 'Web 端': .55, 'Teams 插件': .3, '移动端': .15 }, spike: { day: 17, x: 1.9 } },
-  { id: 'codereview', name: '代码评审 Agent', org: '研发效能部', owner: '陈思远', mode: 'A', base: 6.2e7, avgIn: 9000, avgOut: 1400,
+  { id: 'codereview', name: '代码评审 Agent', org: '研发效能部', mode: 'A', base: 6.2e7, avgIn: 9000, avgOut: 1400,
     mix: { 'claude-sonnet': .68, 'deepseek-v3': .32 }, scen: { 'code_review': .78, '单测生成': .22 }, callers: { 'GitLab MR Hook': .7, 'IDE 插件': .3 } },
-  { id: 'procure', name: '采购助手', org: '供应链中心', owner: '刘佳', mode: 'A', base: 3.8e7, avgIn: 3000, avgOut: 700,
+  { id: 'procure', name: '采购助手', org: '供应链中心', mode: 'A', base: 3.8e7, avgIn: 3000, avgOut: 700,
     mix: { 'qwen-max': .6, 'glm-4': .4 }, scen: { '询价比价': .55, '供应商分析': .45 }, callers: { 'SRM 系统': .8, 'Teams 插件': .2 } },
-  { id: 'marketing', name: '营销文案 Agent', org: '市场部', owner: '王蕾', mode: 'B', base: 4.6e7, avgIn: 2200, avgOut: 1600,
+  { id: 'marketing', name: '营销文案 Agent', org: '市场部', mode: 'B', base: 4.6e7, avgIn: 2200, avgOut: 1600,
     mix: { 'gpt-4o': .5, 'lnv-qwen-72b': .5 }, scen: { '文案生成': .7, '多语种翻译': .3 }, callers: { 'CMS': .6, 'Web 端': .4 }, spike: { day: 24, x: 3.2 } },
-  { id: 'contract', name: '合同审核 Agent', org: '法务部', owner: '赵磊', mode: 'A', base: 2.4e7, avgIn: 12000, avgOut: 1100,
+  { id: 'contract', name: '合同审核 Agent', org: '法务部', mode: 'A', base: 2.4e7, avgIn: 12000, avgOut: 1100,
     mix: { 'claude-sonnet': .55, 'qwen-max': .45 }, scen: { '条款审查': .75, '风险摘要': .25 }, callers: { '合同系统': 1 } },
-  { id: 'cs', name: '客服问答', org: '客户服务部', owner: '孙涛', mode: 'A', base: 7.9e7, avgIn: 1800, avgOut: 400,
+  { id: 'cs', name: '客服问答', org: '客户服务部', mode: 'A', base: 7.9e7, avgIn: 1800, avgOut: 400,
     mix: { 'deepseek-v3': .7, 'glm-4': .3 }, scen: { '售后咨询': .6, '产品问答': .4 }, callers: { '官网客服': .6, 'App 客服': .4 } },
 ];
 
@@ -132,10 +133,10 @@ function genKeys() {
 }
 
 /** 写入演示数据：6 个 Agent、30 天日汇总、近 48 小时约 260 条 Trace（在调用方事务内执行，ex 为事务客户端） */
-async function seed(store, ex, now = new Date(), days = 30) {
+async function seed(store, ex, now = new Date(), days = 30, owner = DEMO_OWNER) {
   const AG = Object.fromEntries(SEED_AGENTS.map(a => [a.id, a]));
   await store.insertMany('agents', ['id', 'name', 'org', 'owner', 'mode', 'avg_in', 'avg_out', 'mix', 'scen', 'callers', 'public_key', 'secret_key', 'created_at', 'seeded'],
-    SEED_AGENTS.map(a => { const k = genKeys(); return [a.id, a.name, a.org, a.owner, a.mode, a.avgIn, a.avgOut, JSON.stringify(a.mix), JSON.stringify(a.scen), JSON.stringify(a.callers), k.publicKey, k.secretKey, now.getTime() - 90 * 864e5, 1]; }),
+    SEED_AGENTS.map(a => { const k = genKeys(); return [a.id, a.name, a.org, owner, a.mode, a.avgIn, a.avgOut, JSON.stringify(a.mix), JSON.stringify(a.scen), JSON.stringify(a.callers), k.publicKey, k.secretKey, now.getTime() - 90 * 864e5, 1]; }),
     'ON CONFLICT DO NOTHING', ex);
   // 日汇总：先在内存累加，再批量写入
   const acc = new Map();
@@ -179,4 +180,4 @@ async function seed(store, ex, now = new Date(), days = 30) {
   await store.setKV('alerts', { spike: true, single: true, p99: true, err: false }, ex);
 }
 
-module.exports = { seed, makeTrace, finalizeSpans, rng, hex, pickW, genKeys, dayKey, ENGINE, ME, PROMPTS, TASKS };
+module.exports = { seed, makeTrace, finalizeSpans, rng, hex, pickW, genKeys, dayKey, ENGINE, DEMO_OWNER, PROMPTS, TASKS };

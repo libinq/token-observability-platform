@@ -4,12 +4,26 @@ const assert = require('node:assert/strict');
 const { createApp } = require('../server/index.js');
 
 let server, B, creds;
+const C = {};
+const H = role => ({ cookie: C[role] });
+const USERS = [
+  { username: 'sys', name: '系统管理员', role: 'sysadmin', password: 'sys-pass-1' },
+  { username: 'plat', name: '平台', role: 'admin', password: 'plat-pass-1' },
+  { username: 'own1', name: '张三', role: 'owner', password: 'own1-pass-1' },
+];
+async function login(u, pw) {
+  const r = await fetch(B + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: pw }) });
+  return { status: r.status, cookie: (r.headers.get('set-cookie') || '').split(';')[0], body: await r.json() };
+}
 
 before(async () => {
-  server = createApp({ pgliteDir: ':memory:', databaseUrl: '', password: '' });
+  server = createApp({ pgliteDir: ':memory:', databaseUrl: '', users: USERS, demoOwner: 'plat' });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   B = `http://127.0.0.1:${server.address().port}`;
-  creds = await (await fetch(B + '/api/agents/codereview/credentials', { headers: { 'X-Role': 'owner' } })).json();
+  C.sysadmin = (await login('sys', 'sys-pass-1')).cookie;
+  C.admin = (await login('plat', 'plat-pass-1')).cookie;
+  C.owner = (await login('own1', 'own1-pass-1')).cookie;
+  creds = await (await fetch(B + '/api/agents/codereview/credentials', { headers: H('admin') })).json();
 });
 after(() => new Promise(r => server.close(r)));
 
@@ -19,11 +33,11 @@ async function ingest(batch, auth = basic(creds)) {
   const r = await fetch(B + '/api/public/ingestion', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth }, body: JSON.stringify({ batch }) });
   return { status: r.status, body: await r.json() };
 }
-const getTrace = async (id, role = 'admin') => (await fetch(B + '/api/traces/' + id, { headers: { 'X-Role': role } })).json();
+const getTrace = async (id, role = 'admin') => (await fetch(B + '/api/traces/' + id, { headers: H(role) })).json();
 
 test('health & seed', async () => {
   assert.equal((await (await fetch(B + '/api/public/health')).json()).status, 'OK');
-  const d = await (await fetch(B + '/api/bootstrap', { headers: { 'X-Role': 'admin' } })).json();
+  const d = await (await fetch(B + '/api/bootstrap', { headers: { ...H('admin') } })).json();
   assert.equal(d.agents.length, 6);
   assert.equal(d.dates.length, 30);
   assert.ok(d.traces.length > 100);
@@ -36,7 +50,7 @@ test('auth: rejects bad keys, accepts Basic and Bearer', async () => {
 });
 
 test('langfuse ingestion: create + update merge, tokens, tree, rollup', async () => {
-  const before = await (await fetch(B + '/api/bootstrap', { headers: { 'X-Role': 'owner' } })).json();
+  const before = await (await fetch(B + '/api/bootstrap', { headers: H('admin') })).json();
   const tokBefore = before.daily.codereview.at(-1).tok;
   let r = await ingest([
     { id: 'a', type: 'trace-create', timestamp: iso(), body: { id: 't1', name: 'review', userId: 'u1', sessionId: 's1', metadata: { scenario: 'code_review' } } },
@@ -51,14 +65,14 @@ test('langfuse ingestion: create + update merge, tokens, tree, rollup', async ()
   assert.equal(t.inTok, 120); assert.equal(t.outTok, 40);
   assert.equal(t.scenario, 'code_review'); assert.equal(t.user, 'u1'); assert.equal(t.session, 's1'); assert.equal(t.model, 'gpt-4o');
   assert.deepEqual(t.spans.map(s => [s.kind, s.depth]), [['agent', 0], ['task', 1], ['llm', 2]]);
-  const after = await (await fetch(B + '/api/bootstrap', { headers: { 'X-Role': 'owner' } })).json();
+  const after = await (await fetch(B + '/api/bootstrap', { headers: H('admin') })).json();
   assert.equal(after.daily.codereview.at(-1).tok - tokBefore, 160);
 });
 
 test('privacy: prompt capture off drops content; on + 100% keeps redacted', async () => {
   await ingest([{ id: 'p1', type: 'trace-create', body: { id: 'tp1', input: '手机 13812345678 邮箱 a.b@example.com' } }]);
   assert.match((await getTrace('tp1')).prompt, /^\[(未采集|采样丢弃)\]/);
-  await fetch(B + '/api/config', { method: 'PUT', headers: { 'X-Role': 'admin', 'Content-Type': 'application/json' }, body: JSON.stringify({ sampleRate: 100, promptOn: { codereview: true } }) });
+  await fetch(B + '/api/config', { method: 'PUT', headers: { ...H('admin'), 'Content-Type': 'application/json' }, body: JSON.stringify({ sampleRate: 100, promptOn: { codereview: true } }) });
   await ingest([{ id: 'p2', type: 'trace-create', body: { id: 'tp2', input: '手机 13812345678 邮箱 a.b@example.com key sk-lnv-abcdefabcdefabcdef' } }]);
   const p = (await getTrace('tp2')).prompt;
   assert.ok(p.includes('[手机号]') && p.includes('[邮箱]') && p.includes('[API Key]'), p);
@@ -66,20 +80,26 @@ test('privacy: prompt capture off drops content; on + 100% keeps redacted', asyn
 });
 
 test('config endpoint requires admin; remote config reflects it', async () => {
-  const r = await fetch(B + '/api/config', { method: 'PUT', headers: { 'X-Role': 'owner' }, body: '{}' });
+  const r = await fetch(B + '/api/config', { method: 'PUT', headers: { ...H('owner') }, body: '{}' });
   assert.equal(r.status, 403);
   const c = await (await fetch(B + '/api/public/lnv/config', { headers: { Authorization: 'Bearer ' + creds.secretKey } })).json();
   assert.equal(c.agent_id, 'codereview'); assert.equal(c.prompt_capture, true); assert.equal(c.prompt_sample_rate, 100);
 });
 
 test('ownership: agent cannot write into another agent trace; owner scoping', async () => {
-  const other = await (await fetch(B + '/api/agents/cs/credentials', { headers: { 'X-Role': 'admin' } })).json();
+  const other = await (await fetch(B + '/api/agents/cs/credentials', { headers: H('admin') })).json();
   const r = await ingest([{ id: 'x', type: 'span-create', body: { id: 'ox', traceId: 't1', name: 'evil' } }], basic(other));
   assert.equal(r.body.errors.length, 1);
-  const own = await (await fetch(B + '/api/bootstrap', { headers: { 'X-Role': 'owner' } })).json();
-  assert.deepEqual(Object.keys(own.daily).sort(), ['codereview', 'vetra']);
-  assert.ok(own.traces.every(t => ['codereview', 'vetra'].includes(t.agent)));
-  assert.equal((await fetch(B + '/api/agents/cs/credentials', { headers: { 'X-Role': 'owner' } })).status, 403);
+  // 演示 Agent 全部归属 plat；Owner own1 只能看到自己注册的 Agent
+  const plat = await (await fetch(B + '/api/bootstrap', { headers: H('admin') })).json();
+  assert.ok(plat.agents.filter(a => a.ownerId === 'plat').length === 6);
+  const reg = await (await fetch(B + '/api/agents', { method: 'POST', headers: { ...H('owner'), 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Own Agent' }) })).json();
+  assert.equal(reg.agent.ownerId, 'own1'); assert.equal(reg.agent.owner, '张三');
+  const own = await (await fetch(B + '/api/bootstrap', { headers: H('owner') })).json();
+  assert.deepEqual(Object.keys(own.daily), [reg.agent.id]);
+  assert.ok(own.traces.every(t => t.agent === reg.agent.id));
+  assert.equal(own.me.username, 'own1'); assert.equal(own.me.platform, false);
+  assert.equal((await fetch(B + '/api/agents/cs/credentials', { headers: H('owner') })).status, 403);
 });
 
 /* ---- OTLP ---- */
@@ -130,38 +150,60 @@ test('OTLP JSON with GenAI semantic conventions', async () => {
 });
 
 test('register agent then demo run goes through the pipeline', async () => {
-  const reg = await (await fetch(B + '/api/agents', { method: 'POST', headers: { 'X-Role': 'owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'T Agent', scenario: 'meeting_summary', model: 'gpt-4o' }) })).json();
+  const reg = await (await fetch(B + '/api/agents', { method: 'POST', headers: { ...H('owner'), 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'T Agent', scenario: 'meeting_summary', model: 'gpt-4o' }) })).json();
   assert.match(reg.agentKey, /^sk-lnv-/); assert.match(reg.publicKey, /^pk-lnv-/);
-  const demo = await (await fetch(B + '/api/demo/run', { method: 'POST', headers: { 'X-Role': 'owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: reg.agent.id }) })).json();
+  const demo = await (await fetch(B + '/api/demo/run', { method: 'POST', headers: { ...H('owner'), 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: reg.agent.id }) })).json();
   assert.equal(demo.result.errors.length, 0);
   assert.equal(demo.trace.agent, reg.agent.id);
   assert.ok(demo.trace.inTok > 0);
 });
 
-test('portal password: blocks portal API until login, SDK API unaffected', async () => {
-  const app = createApp({ pgliteDir: ':memory:', databaseUrl: '', password: 'p@ss-123' });
-  await new Promise(r => app.listen(0, '127.0.0.1', r));
-  const U = `http://127.0.0.1:${app.address().port}`;
-  try {
-    assert.equal((await fetch(U + '/api/bootstrap')).status, 401);
-    assert.deepEqual(await (await fetch(U + '/api/session')).json(), { required: true, authenticated: false });
-    assert.equal((await fetch(U + '/api/login', { method: 'POST', body: JSON.stringify({ password: 'nope' }) })).status, 401);
-    const ok = await fetch(U + '/api/login', { method: 'POST', body: JSON.stringify({ password: 'p@ss-123' }) });
-    assert.equal(ok.status, 200);
-    const cookie = ok.headers.get('set-cookie').split(';')[0];
-    assert.equal((await fetch(U + '/api/bootstrap', { headers: { cookie } })).status, 200);
-    assert.equal((await fetch(U + '/api/bootstrap', { headers: { cookie: cookie.slice(0, -3) + 'xyz' } })).status, 401);
-    // SDK 上报仍只认 Agent Key
-    assert.equal((await fetch(U + '/api/public/ingestion', { method: 'POST', body: '{"batch":[]}' })).status, 401);
-    assert.equal((await fetch(U + '/api/public/health')).status, 200);
-  } finally { await new Promise(r => app.close(r)); }
+test('accounts: login required, bad password rejected, X-Role ignored', async () => {
+  assert.equal((await fetch(B + '/api/bootstrap')).status, 401);
+  assert.equal((await fetch(B + '/api/bootstrap', { headers: { 'X-Role': 'admin' } })).status, 401);
+  assert.equal((await login('plat', 'wrong-pass')).status, 401);
+  assert.equal((await login('nobody', 'whatever1')).status, 401);
+  const s = await (await fetch(B + '/api/session', { headers: H('admin') })).json();
+  assert.equal(s.user.username, 'plat'); assert.equal(s.user.role, 'admin');
+  assert.equal((await fetch(B + '/api/bootstrap', { headers: { cookie: C.admin.slice(0, -3) + 'xyz' } })).status, 401);
+  // SDK 上报只认 Agent Key
+  assert.equal((await fetch(B + '/api/public/ingestion', { method: 'POST', headers: H('admin'), body: '{"batch":[]}' })).status, 401);
+});
+
+test('accounts: only sysadmin manages users; password change invalidates old sessions', async () => {
+  const J = { 'Content-Type': 'application/json' };
+  assert.equal((await fetch(B + '/api/users', { headers: H('admin') })).status, 403);
+  const list = await (await fetch(B + '/api/users', { headers: H('sysadmin') })).json();
+  assert.deepEqual(list.map(u => u.username).sort(), ['own1', 'plat', 'sys']);
+  assert.equal(list.find(u => u.username === 'plat').agents, 6);
+  let r = await fetch(B + '/api/users', { method: 'POST', headers: { ...H('sysadmin'), ...J }, body: JSON.stringify({ username: 'newbie', name: '新人', role: 'owner', password: 'abc' }) });
+  assert.equal(r.status, 400); // 密码太短
+  r = await fetch(B + '/api/users', { method: 'POST', headers: { ...H('sysadmin'), ...J }, body: JSON.stringify({ username: 'Newbie', name: '新人', role: 'owner', password: 'newbie-1' }) });
+  assert.equal(r.status, 201);
+  const nb = await login('newbie', 'newbie-1'); assert.equal(nb.status, 200);
+  // 停用后旧会话失效、无法登录
+  await fetch(B + '/api/users/newbie', { method: 'PATCH', headers: { ...H('sysadmin'), ...J }, body: JSON.stringify({ disabled: true }) });
+  assert.equal((await fetch(B + '/api/bootstrap', { headers: { cookie: nb.cookie } })).status, 401);
+  assert.equal((await login('newbie', 'newbie-1')).status, 401);
+  // 不能删除自己 / 不能删除最后一个系统管理员 / 名下有 Agent 不能删
+  assert.equal((await fetch(B + '/api/users/sys', { method: 'DELETE', headers: H('sysadmin') })).status, 400);
+  assert.equal((await fetch(B + '/api/users/plat', { method: 'DELETE', headers: H('sysadmin') })).status, 409);
+  assert.equal((await fetch(B + '/api/users/newbie', { method: 'DELETE', headers: H('sysadmin') })).status, 200);
+  // 本人改密：旧密码错误被拒；成功后旧 Cookie 失效、新 Cookie 有效
+  const o = await login('own1', 'own1-pass-1');
+  assert.equal((await fetch(B + '/api/me/password', { method: 'POST', headers: { cookie: o.cookie, ...J }, body: JSON.stringify({ oldPassword: 'x', newPassword: 'own1-pass-2' }) })).status, 400);
+  r = await fetch(B + '/api/me/password', { method: 'POST', headers: { cookie: o.cookie, ...J }, body: JSON.stringify({ oldPassword: 'own1-pass-1', newPassword: 'own1-pass-2' }) });
+  assert.equal(r.status, 200);
+  assert.equal((await fetch(B + '/api/bootstrap', { headers: { cookie: o.cookie } })).status, 401);
+  assert.equal((await fetch(B + '/api/bootstrap', { headers: { cookie: r.headers.get('set-cookie').split(';')[0] } })).status, 200);
+  C.owner = (await login('own1', 'own1-pass-2')).cookie;
 });
 
 test('changes endpoint returns traces updated after a timestamp', async () => {
   const since = Date.now() - 1;
   await ingest([{ id: 'ch1', type: 'trace-create', body: { id: 'tchg', name: 'x' } }]);
-  const r = await (await fetch(B + '/api/changes?since=' + since, { headers: { 'X-Role': 'owner' } })).json();
+  const r = await (await fetch(B + '/api/changes?since=' + since, { headers: H('admin') })).json();
   assert.ok(r.items.some(x => x.id === 'tchg'));
-  const none = await (await fetch(B + '/api/changes?since=' + since, { headers: { 'X-Role': 'admin' } })).json();
-  assert.ok(none.items.length >= 1);
+  const own = await (await fetch(B + '/api/changes?since=' + since, { headers: H('owner') })).json();
+  assert.ok(!own.items.some(x => x.id === 'tchg')); // Owner 看不到别人名下 Agent 的 Trace
 });

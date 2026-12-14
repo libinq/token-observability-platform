@@ -12,7 +12,7 @@
 
 ![arch](https://img.shields.io/badge/stack-Node.js%2022%2B%20%7C%20Postgres%20%7C%20Vanilla%20JS-blue) ![deploy](https://img.shields.io/badge/deploy-Vercel%20%2B%20Neon-black)
 
-线上演示：https://token-observability-blue.vercel.app （需访问密码）
+线上演示：https://token-observability-blue.vercel.app （需平台账号登录）
 
 ---
 
@@ -45,22 +45,43 @@ docker compose up -d --build     # 数据持久化在 ./data
 | `DATABASE_URL` | 空 | Postgres 连接串（也识别 `POSTGRES_URL`）；为空时使用嵌入式 PGlite |
 | `PGLITE_DIR` | `./data/pglite` | PGlite 数据目录（`:memory:` 为内存库） |
 | `SEED` | `true` | 空库时写入演示数据 |
-| `PORTAL_PASSWORD` | 空 | 门户访问密码；为空则不启用登录（Vercel 上为空时门户保持锁定） |
-| `SESSION_SECRET` | 取 `PORTAL_PASSWORD` | 登录会话 Cookie 的签名密钥 |
+| `SESSION_SECRET` | 数据库中随机生成 | 登录会话 Cookie 的签名密钥 |
+| `INIT_ADMIN_PASSWORD` | 空 | 账号表为空时创建系统管理员 `admin` 的初始密码 |
+| `INIT_DEMO_PASSWORD` | 空 | 账号表为空时创建演示数据账号（`DEMO_OWNER`）的初始密码，角色为平台管理者 |
+| `DEMO_OWNER` | `libinq` | 演示 Agent 归属的账号 |
+
+### 账号与角色
+
+门户必须登录。账号存在 `users` 表中，密码以 scrypt 哈希保存；会话为 HMAC 签名的 HttpOnly Cookie（7 天），改密、停用会让旧会话立即失效；同一 IP + 用户名连续输错 5 次锁定 1 分钟。
+
+| 角色 | 可见范围 | 额外权限 |
+|---|---|---|
+| 系统管理员 `sysadmin` | 全部 Agent | 账号管理（新建、改角色、重置密码、停用、删除） |
+| 平台管理者 `admin` | 全部 Agent | 全局视图、平台管理（远程配置、告警规则） |
+| Agent Owner `owner` | 仅本人名下 Agent | — |
+
+命令行管理账号（默认操作本地库；设置 `DATABASE_URL` 时操作对应的 Postgres）：
+
+```bash
+npm run user -- list
+npm run user -- add <用户名> <sysadmin|admin|owner> [显示名]   # 密码从标准输入读取
+npm run user -- passwd <用户名>
+npm run user -- assign-demo <用户名>                           # 把演示 Agent 归到该账号名下
+```
 
 ### 部署到 Vercel + Neon
 
 ```bash
 npx vercel link                                    # 关联 Vercel 项目
 npx vercel integration add neon                    # 开通 Neon Postgres，自动注入 DATABASE_URL
-npx vercel env add PORTAL_PASSWORD production --sensitive
 npx vercel env add SESSION_SECRET production --sensitive
+npm run user -- add admin sysadmin                 # 在 Neon 中创建系统管理员（需先 vercel env pull 拿到 DATABASE_URL）
 npx vercel deploy --prod
 ```
 
 - 静态门户由 Vercel 托管（`public/`），所有 `/api/*` 由 `api/index.js` 这一个 Serverless 函数处理（复用 `server/index.js`）
 - 首次请求时自动建表并写入演示数据
-- 门户与门户 API 需要访问密码；SDK 上报接口 `/api/public/*` 仍只用各 Agent 的 Key 鉴权
+- 门户与门户 API 需要账号登录；SDK 上报接口 `/api/public/*` 仍只用各 Agent 的 Key 鉴权
 - 项目已关联本 GitHub 仓库：推送到 `main` 自动部署到生产环境，推送到其他分支生成预览部署
 
 ---
@@ -74,7 +95,7 @@ npx vercel deploy --prod
 - **全局视图 / 平台管理**（平台管理者）：组织 / Agent / 模型排行、突增雷达、Agent 注册表与 Key、**SDK 远程配置**（Prompt 采集开关、采样率、脱敏规则，实时下发并由服务端强制执行）、接入健康度、告警规则
 - **实时刷新**：门户每 8 秒轮询 `/api/changes`，有新 Trace 时自动更新（兼容 Serverless）
 
-> 身份：演示环境用右上角的角色切换（请求头 `X-Role`）模拟 AIOS-IAM。Owner 只能看到自己名下 Agent 的数据（服务端过滤）。生产环境请在 `server/index.js` 的 `viewer()` 中替换为 SSO / ADFS。
+> 身份：来自平台账号登录（见上文「账号与角色」）。Owner 只能看到自己名下 Agent 的数据（服务端过滤）。如需对接企业 SSO / ADFS，可在 `server/index.js` 的登录流程中替换。
 
 ---
 
@@ -170,13 +191,15 @@ LANGFUSE_SECRET_KEY=sk-lnv-...
 | GET | `/api/public/traces/{id}` | 读取本 Agent 的 Trace |
 | GET | `/api/public/projects` · `/api/public/health` | Langfuse SDK 鉴权检查 / 健康检查 |
 
-### 门户 API（请求头 `X-Role: owner|admin`）
+### 门户 API（需登录会话 Cookie）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/bootstrap` | 视图数据：Agent、30 天日汇总、Trace 明细、远程配置、健康度 |
 | GET | `/api/changes?since=` | 轮询：since 之后新到达 / 更新的 Trace |
-| GET / POST | `/api/session` · `/api/login` · `/api/logout` | 门户访问密码登录 |
+| GET / POST | `/api/session` · `/api/login` · `/api/logout` | 账号登录 / 会话 |
+| POST | `/api/me/password` | 修改本人密码 |
+| GET / POST / PATCH / DELETE | `/api/users[/:username]` | 账号管理（系统管理员） |
 | GET | `/api/traces/{id}` | Trace 详情（含 span 树） |
 | GET/POST | `/api/agents` | Agent 列表 / 注册并签发 Key |
 | GET | `/api/agents/{id}/credentials` | 查看 Key（Owner 本人或管理者） |
