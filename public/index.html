@@ -552,13 +552,57 @@ tr.new td{background:var(--row-new)}
 .dlg .form{grid-template-columns:84px 1fr;max-width:none}
 .dlg-err{min-height:18px;color:var(--err-ink);font-size:12.5px;margin:10px 0 0}
 .dlg-act{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
-.login-card .form-col{display:flex;flex-direction:column;gap:0}
-.login-sheet{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:var(--bg);background-image:radial-gradient(60% 50% at 50% 0%,var(--accent-tint),transparent 70%)}
-.login-card{width:min(360px,90vw);background:var(--surface);border-radius:22px;box-shadow:var(--shadow-lg);padding:32px 28px;text-align:center}
-.login-card h2{margin:0;font-size:22px;letter-spacing:-.02em}.login-card p{margin:6px 0 20px}
-.login-card input{width:100%;border:0;border-radius:11px;padding:11px 14px;background:var(--fill);outline:none;font-size:15px;margin-bottom:8px}
-.login-card input:focus{box-shadow:0 0 0 3px var(--accent-tint),0 0 0 1px var(--accent)}
-.login-err{min-height:20px;color:var(--err-ink);font-size:13px;margin-bottom:8px}
+/* ===== 登录页：矩阵代码雨 · 终端风 ===== */
+.login-sheet{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#010a04;overflow:hidden;color:#b7ffcf;
+  --hk:#00ff66;--hk2:#00c94f;--hk-dim:rgba(0,255,102,.55);--hk-bg:rgba(2,16,8,.72);--hk-mono:"JetBrains Mono","Cascadia Code","SF Mono",ui-monospace,Menlo,Consolas,monospace}
+.login-sheet canvas.rain{position:absolute;inset:0;width:100%;height:100%;display:block}
+.login-sheet .crt{position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px),radial-gradient(120% 90% at 50% 50%,transparent 55%,rgba(0,0,0,.85) 100%)}
+.login-sheet .crt::after{content:"";position:absolute;left:0;right:0;height:22vh;top:-22vh;background:linear-gradient(180deg,transparent,rgba(0,255,102,.06),transparent);animation:hkScan 7s linear infinite}
+@keyframes hkScan{to{transform:translateY(130vh)}}
+.login-card{position:relative;width:min(400px,92vw);padding:26px 26px 20px;text-align:left;font-family:var(--hk-mono);
+  background:var(--hk-bg);backdrop-filter:blur(6px) saturate(140%);-webkit-backdrop-filter:blur(6px) saturate(140%);
+  border:1px solid rgba(0,255,102,.45);border-radius:6px;
+  box-shadow:0 0 0 1px rgba(0,255,102,.08) inset,0 0 28px rgba(0,255,102,.22),0 0 90px rgba(0,255,102,.10);animation:hkIn .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes hkIn{from{opacity:0;transform:translateY(10px) scale(.98);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+.login-card::before,.login-card::after{content:"";position:absolute;width:14px;height:14px;border:2px solid var(--hk)}
+.login-card::before{top:-2px;left:-2px;border-right:0;border-bottom:0}
+.login-card::after{bottom:-2px;right:-2px;border-left:0;border-top:0}
+.hk-bar{display:flex;align-items:center;gap:6px;margin:-12px -12px 16px;padding:0 0 10px;border-bottom:1px dashed rgba(0,255,102,.25);font-size:11px;color:var(--hk-dim);letter-spacing:.08em}
+.hk-bar i{width:9px;height:9px;border-radius:50%;background:rgba(0,255,102,.25);box-shadow:0 0 6px rgba(0,255,102,.4)}
+.hk-bar i:first-child{background:var(--hk)}.hk-bar span{margin-left:auto}
+.hk-title{margin:0;font-size:22px;font-weight:700;letter-spacing:.06em;color:var(--hk);text-shadow:0 0 6px rgba(0,255,102,.8),0 0 18px rgba(0,255,102,.35);position:relative}
+.hk-title[data-glitch]::before,.hk-title[data-glitch]::after{content:attr(data-glitch);position:absolute;inset:0;opacity:.7;pointer-events:none}
+.hk-title[data-glitch]::before{color:#0ff;animation:hkG1 3.2s infinite steps(1)}
+.hk-title[data-glitch]::after{color:#f0f;animation:hkG2 3.2s infinite steps(1)}
+@keyframes hkG1{0%,92%,100%{transform:none;clip-path:inset(0 0 100% 0)}93%{transform:translate(-2px,0);clip-path:inset(10% 0 55% 0)}95%{transform:translate(2px,0);clip-path:inset(60% 0 8% 0)}}
+@keyframes hkG2{0%,92%,100%{transform:none;clip-path:inset(0 0 100% 0)}94%{transform:translate(2px,0);clip-path:inset(30% 0 40% 0)}96%{transform:translate(-2px,0);clip-path:inset(75% 0 2% 0)}}
+.hk-sub{margin:4px 0 14px;font-size:11px;letter-spacing:.22em;color:var(--hk-dim)}
+.hk-log{min-height:78px;margin:0 0 14px;padding:8px 10px;font-size:11.5px;line-height:1.55;color:#7dffaa;background:rgba(0,0,0,.35);border-left:2px solid rgba(0,255,102,.5);white-space:pre-wrap;word-break:break-all}
+.hk-log .ok{color:var(--hk)}.hk-log .warn{color:#ffd166}.hk-log .bad{color:#ff4d6d}
+.hk-cur{display:inline-block;width:.6em;height:1.05em;vertical-align:-2px;background:var(--hk);animation:hkBlink 1s steps(1) infinite;box-shadow:0 0 6px var(--hk)}
+@keyframes hkBlink{50%{opacity:0}}
+.hk-field{display:flex;align-items:center;gap:8px;margin-bottom:10px;padding:0 12px;border:1px solid rgba(0,255,102,.3);border-radius:4px;background:rgba(0,20,8,.6);transition:border-color .15s,box-shadow .15s}
+.hk-field:focus-within{border-color:var(--hk);box-shadow:0 0 0 3px rgba(0,255,102,.14),0 0 16px rgba(0,255,102,.25)}
+.hk-field label{flex:none;font-size:12px;color:var(--hk-dim);user-select:none}
+.login-card .hk-field input{flex:1;min-width:0;margin:0;padding:11px 0;border:0;border-radius:0;background:transparent;outline:none;box-shadow:none;font:500 14.5px var(--hk-mono);color:#d9ffe6;caret-color:var(--hk);letter-spacing:.04em}
+.login-card .hk-field input::placeholder{color:rgba(0,255,102,.32)}
+.login-card .hk-field input:-webkit-autofill{-webkit-text-fill-color:#d9ffe6;-webkit-box-shadow:0 0 0 40px #021a0b inset;transition:background-color 9999s}
+.login-err{min-height:20px;margin:2px 0 8px;font-size:12.5px;color:#ff4d6d;text-shadow:0 0 8px rgba(255,77,109,.6)}
+.hk-btn{position:relative;width:100%;padding:11px 0;border:1px solid var(--hk);border-radius:4px;cursor:pointer;overflow:hidden;
+  background:linear-gradient(180deg,rgba(0,255,102,.22),rgba(0,255,102,.08));color:var(--hk);font:700 14px var(--hk-mono);letter-spacing:.28em;text-shadow:0 0 8px rgba(0,255,102,.8);transition:background .15s,color .15s,box-shadow .15s}
+.hk-btn::after{content:"";position:absolute;top:0;bottom:0;width:40%;left:-60%;background:linear-gradient(90deg,transparent,rgba(180,255,210,.35),transparent);transform:skewX(-20deg);transition:left .5s}
+.hk-btn:hover{background:var(--hk);color:#011a09;text-shadow:none;box-shadow:0 0 22px rgba(0,255,102,.6)}
+.hk-btn:hover::after{left:120%}
+.hk-btn:disabled{cursor:wait;opacity:.75}
+.hk-foot{display:flex;justify-content:space-between;gap:10px;margin:14px 0 0;font-size:10.5px;color:rgba(0,255,102,.42);letter-spacing:.06em}
+.login-card.shake{animation:hkShake .42s cubic-bezier(.36,.07,.19,.97);border-color:#ff4d6d;box-shadow:0 0 28px rgba(255,77,109,.35)}
+@keyframes hkShake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-7px)}40%,60%{transform:translateX(7px)}}
+.login-sheet.granted .login-card{animation:hkOut .7s ease forwards}
+.login-sheet.granted{animation:hkFade .9s .35s ease forwards}
+@keyframes hkOut{40%{transform:scale(1.02);box-shadow:0 0 60px rgba(0,255,102,.7)}100%{transform:scale(.96);opacity:0;filter:blur(6px)}}
+@keyframes hkFade{to{opacity:0}}
+@media (prefers-reduced-motion:reduce){.login-sheet .crt::after,.hk-title[data-glitch]::before,.hk-title[data-glitch]::after{animation:none;display:none}.login-card{animation:none}}
 .toast{
   position:fixed;bottom:28px;left:50%;transform:translate(-50%,12px);background:var(--tip-bg);
   backdrop-filter:blur(20px);border:1px solid rgba(56,189,248,.28);color:#F8FAFC;
@@ -760,28 +804,68 @@ function startLive(){
     }catch(e){}finally{polling=false}
   },8000);
 }
-/* 门户账号登录 */
+/* 门户账号登录：矩阵代码雨 + 终端风登录框 */
+function startCodeRain(cv){
+  const ctx=cv.getContext('2d'),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const GLYPHS='ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789ABCDEF<>{}[]=+*#$%:;'.split('');
+  const WORDS=['TOKEN','TRACE','SPAN','LLM','TTFT','TPOT','QWEN','CLAUDE','GPT','OTLP','LANGFUSE','AGENT'];
+  const FS=16;let W=0,H=0,cols=0,drops=[],raf=0,last=0;
+  const pick=()=>GLYPHS[Math.random()*GLYPHS.length|0];
+  function size(){const dpr=Math.min(window.devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+    cols=Math.ceil(W/FS);drops=Array.from({length:cols},(_,i)=>drops[i]||newDrop(true));ctx.fillStyle='#010a04';ctx.fillRect(0,0,W,H)}
+  function newDrop(init){const w=Math.random()<.12?WORDS[Math.random()*WORDS.length|0]:null;
+    return{y:init?Math.random()*-H/FS*.5:-Math.random()*20,v:.35+Math.random()*.75,word:w,wi:0,bright:Math.random()<.08}}
+  function frame(t){raf=requestAnimationFrame(frame);if(t-last<33)return;last=t;
+    ctx.fillStyle='rgba(1,10,4,.085)';ctx.fillRect(0,0,W,H);ctx.font=`600 ${FS}px "JetBrains Mono","Cascadia Code",Consolas,monospace`;ctx.textBaseline='top';
+    for(let i=0;i<cols;i++){const d=drops[i],y=Math.floor(d.y),x=i*FS;
+      if(y>=0){const ch=d.word?d.word[d.wi++%d.word.length]:pick();
+        ctx.fillStyle='rgba(0,255,102,.85)';ctx.fillText(pick(),x,(y-1)*FS); /* 上一格变回绿色 */
+        ctx.shadowColor='#00ff66';ctx.shadowBlur=d.bright?14:8;ctx.fillStyle=d.bright?'#ffffff':'#c8ffd9';ctx.fillText(ch,x,y*FS);ctx.shadowBlur=0}
+      d.y+=d.v;if(d.y*FS>H+FS*4&&Math.random()>.95)drops[i]=newDrop(false)}
+  }
+  function still(){ctx.fillStyle='#010a04';ctx.fillRect(0,0,W,H);ctx.font=`${FS}px Consolas,monospace`;
+    for(let i=0;i<cols;i++)for(let y=0;y<H/FS;y++)if(Math.random()<.18){ctx.fillStyle=`rgba(0,255,102,${.08+Math.random()*.35})`;ctx.fillText(pick(),i*FS,y*FS)}}
+  const ro=new ResizeObserver(()=>{size();if(reduce)still()});ro.observe(cv);size();
+  if(reduce)still();else raf=requestAnimationFrame(frame);
+  return()=>{cancelAnimationFrame(raf);ro.disconnect()};
+}
 function showLogin(){
   if(document.getElementById('loginSheet'))return;
   clearInterval(liveTimer);
   const el=document.createElement('div');el.id='loginSheet';el.className='login-sheet';
-  el.innerHTML=`<form class="login-card" autocomplete="on"><div class="logo-mark" style="width:52px;height:52px;border-radius:14px;margin:0 auto 14px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:26px;height:26px"><path d="M3 12h3l3-7 4 14 3-7h5"/></svg></div>
-    <h2>Token 观测平台</h2><p class="muted">使用平台账号登录</p>
-    <input type="text" id="loginUser" placeholder="用户名" autocomplete="username" autocapitalize="off" spellcheck="false" required>
-    <input type="password" id="loginPw" placeholder="密码" autocomplete="current-password" required>
-    <div class="login-err" id="loginErr"></div>
-    <button class="btn pri" type="submit" style="width:100%;padding:10px">登录</button>
-    <p class="muted" style="font-size:12px;margin:14px 0 0">没有账号？请联系系统管理员开通</p></form>`;
+  const node='NODE-'+Math.random().toString(16).slice(2,6).toUpperCase();
+  el.innerHTML=`<canvas class="rain" aria-hidden="true"></canvas><div class="crt" aria-hidden="true"></div>
+    <form class="login-card" autocomplete="on">
+    <div class="hk-bar" aria-hidden="true"><i></i><i></i><i></i><span>tty0 · ${node}</span></div>
+    <h2 class="hk-title" data-glitch="TOKEN://OBSERVE">TOKEN://OBSERVE</h2>
+    <div class="hk-sub">AGENT TOKEN 观测平台 · SECURE ACCESS</div>
+    <div class="hk-log" id="hkLog" aria-live="polite"></div>
+    <div class="hk-field"><label for="loginUser">user@</label><input type="text" id="loginUser" placeholder="用户名" autocomplete="username" autocapitalize="off" spellcheck="false" required></div>
+    <div class="hk-field"><label for="loginPw">pass#</label><input type="password" id="loginPw" placeholder="密码" autocomplete="current-password" required></div>
+    <div class="login-err" id="loginErr" role="alert"></div>
+    <button class="hk-btn" type="submit">&gt; 接入系统_</button>
+    <div class="hk-foot"><span>没有账号？请联系系统管理员开通</span><span>scrypt · HMAC session</span></div></form>`;
   document.body.appendChild(el);
-  const f=el.querySelector('form'),us=el.querySelector('#loginUser'),pw=el.querySelector('#loginPw'),er=el.querySelector('#loginErr');
+  const stopRain=startCodeRain(el.querySelector('canvas'));
+  const f=el.querySelector('form'),us=el.querySelector('#loginUser'),pw=el.querySelector('#loginPw'),er=el.querySelector('#loginErr'),log=el.querySelector('#hkLog'),btn=f.querySelector('button');
+  /* 终端打字机日志 */
+  let typing=Promise.resolve();
+  const say=(txt,cls='')=>typing=typing.then(()=>new Promise(res=>{
+    const ln=document.createElement('div');if(cls)ln.className=cls;log.querySelector('.hk-cur')?.remove();log.appendChild(ln);
+    while(log.children.length>4)log.firstChild.remove();
+    let i=0;const step=()=>{ln.textContent=txt.slice(0,++i);if(i<txt.length)setTimeout(step,12+Math.random()*18);else{ln.insertAdjacentHTML('beforeend','<span class="hk-cur"></span>');res()}};step()}));
+  say('> 建立加密信道 ...... [OK]','ok');say('> 握手 '+location.host+' ...... [OK]','ok');say('> 等待身份凭证_');
   setTimeout(()=>us.focus(),50);
-  f.onsubmit=async e=>{e.preventDefault();er.textContent='';const btn=f.querySelector('button');btn.disabled=true;
+  f.onsubmit=async e=>{e.preventDefault();er.textContent='';f.classList.remove('shake');btn.disabled=true;btn.textContent='> 验证中...';
+    say('> AUTH '+us.value.trim()+' ......');
     try{
       const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:us.value.trim(),password:pw.value})});
       const j=await r.json().catch(()=>({}));
-      if(!r.ok){er.textContent=j.message||'登录失败';pw.select();return}
-      el.remove();S.page='sdk';boot();
-    }finally{btn.disabled=false}};
+      if(!r.ok){er.textContent='ACCESS DENIED · '+(j.message||'登录失败');say('> ACCESS DENIED','bad');void f.offsetWidth;f.classList.add('shake');pw.select();return}
+      await say('> ACCESS GRANTED · 欢迎回来','ok');el.classList.add('granted');
+      setTimeout(()=>{stopRain();el.remove();S.page='sdk';boot()},matchMedia('(prefers-reduced-motion: reduce)').matches?0:1100);
+    }catch(err){er.textContent='网络错误：'+err.message;say('> CONNECTION LOST','bad')}
+    finally{btn.disabled=false;btn.textContent='> 接入系统_'}};
 }
 async function logout(){await fetch('/api/logout',{method:'POST'});location.reload()}
 /* 通用对话框：fields=[{k,label,type,value,options}]，onOk(values) 返回 Promise，抛错则显示错误 */
